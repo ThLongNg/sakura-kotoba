@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sakura Kotoba</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="liquid-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Minimal Floating Sidebar -->
+    <aside class="sidebar glass-panel">
+      <div class="brand">
+        <span class="brand-mark">🌸</span>
+        <h1>Sakura Kotoba</h1>
+        <span class="dot-live" title="Đang đồng bộ nền"></span>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-btn active" data-view="library">
+          <span>Từ vựng</span>
+          <span class="nav-count" id="nav-count-all">0</span>
+        </button>
+        <button class="nav-btn" data-view="dates">
+          <span>Theo ngày</span>
+          <span class="nav-count" id="nav-count-today">0</span>
+        </button>
+        <button class="nav-btn" data-view="topics">
+          <span>Chủ đề</span>
+          <span class="nav-count" id="nav-count-topics">0</span>
+        </button>
+        <button class="nav-btn" data-view="flashcards">
+          <span>Thẻ nhớ</span>
+          <span class="nav-count accent" id="nav-count-due">0</span>
+        </button>
+        <button class="nav-btn" data-view="subtitles">
+          <span>Phụ đề</span>
+          <span class="nav-count" id="nav-count-subs">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="liquid-btn primary full" id="btn-open-add">＋ Thêm từ</button>
+        <button class="nav-sub-btn" data-view="connect" id="nav-cloud-btn">☁️ Đồng bộ &amp; Kết nối</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-area">
+      <!-- VIEW 1: LIBRARY -->
+      <section class="view active" id="view-library">
+        <div class="toolbar glass-panel">
+          <div class="search-wrap">
+            <span class="search-ico">⌕</span>
+            <input
+              type="text"
+              id="search-input"
+              placeholder="Tìm từ, cách đọc, nghĩa..."
+              autocomplete="off"
+            />
+            <button class="clear-btn" id="btn-clear-search" title="Xóa">✕</button>
+          </div>
+
+          <div class="toolbar-filters">
+            <div class="seg-group" id="source-filter">
+              <button class="seg active" data-source="all">Tất cả</button>
+              <button class="seg" data-source="iina">Phim</button>
+              <button class="seg" data-source="web">Web</button>
+            </div>
+            <select id="topic-select" class="glass-select" aria-label="Lọc chủ đề">
+              <option value="all">Mọi chủ đề</option>
+            </select>
+            <select id="movie-select" class="glass-select" aria-label="Lọc theo phim">
+              <option value="all">Mọi phim</option>
+            </select>
+            <button class="icon-pill" id="btn-filter-starred" title="Chỉ hiện từ yêu thích">★</button>
+          </div>
+        </div>
+
+        <div class="word-grid" id="word-grid"></div>
+      </section>
+
+      <!-- VIEW 2: BY DATE -->
+      <section class="view" id="view-dates">
+        <div class="timeline-list" id="timeline-list"></div>
+      </section>
+
+      <!-- VIEW 3: BY TOPIC -->
+      <section class="view" id="view-topics">
+        <div class="topic-grid" id="topic-grid"></div>
+      </section>
+
+      <!-- VIEW 4: FLASHCARD STUDIO -->
+      <section class="view" id="view-flashcards">
+        <div class="toolbar glass-panel">
+          <div class="toolbar-filters">
+            <select id="fc-deck-mode" class="glass-select">
+              <option value="due">Cần ôn hôm nay</option>
+              <option value="all">Tất cả từ</option>
+              <option value="starred">Yêu thích</option>
+              <option value="iina">Từ phim</option>
+              <option value="web">Từ web</option>
+            </select>
+            <select id="fc-topic-filter" class="glass-select">
+              <option value="all">Mọi chủ đề</option>
+            </select>
+            <select id="fc-movie-filter" class="glass-select">
+              <option value="all">Mọi phim</option>
+            </select>
+            <select id="fc-date-filter" class="glass-select">
+              <option value="all">Mọi ngày</option>
+            </select>
+          </div>
+
+          <div class="toolbar-filters">
+            <label class="toggle-clean">
+              <input type="checkbox" id="fc-show-furigana" checked />
+              <span>Furigana</span>
+            </label>
+            <button class="icon-pill" id="fc-shuffle" title="Xáo trộn thẻ">⇄</button>
+            <a class="icon-pill" href="/api/export/anki" download title="Xuất Anki (.tsv)">⬇</a>
+          </div>
+        </div>
+
+        <div class="fc-stage" id="fc-stage">
+          <div class="fc-progress-wrap">
+            <div class="fc-progress-text" id="fc-progress-text">0 / 0</div>
+            <div class="fc-progress-bar">
+              <div class="fc-progress-fill" id="fc-progress-fill"></div>
+            </div>
+          </div>
+
+          <div class="flashcard-scene" id="flashcard-scene">
+            <div class="flashcard" id="flashcard">
+              <!-- Front -->
+              <div class="fc-face fc-front glass-panel">
+                <div class="fc-top">
+                  <span class="fc-pill" id="fc-front-topic"></span>
+                  <button class="icon-btn" id="fc-speak-front" title="Phát âm">🔊</button>
+                </div>
+                <div class="fc-center">
+                  <div class="fc-reading" id="fc-front-reading"></div>
+                  <div class="fc-word" id="fc-front-word"></div>
+                </div>
+                <div class="fc-hint">Space để lật</div>
+              </div>
+
+              <!-- Back -->
+              <div class="fc-face fc-back glass-panel">
+                <div class="fc-top">
+                  <span class="fc-pill" id="fc-back-topic"></span>
+                  <button class="icon-btn" id="fc-speak-back" title="Phát âm">🔊</button>
+                </div>
+                <div class="fc-back-body">
+                  <div class="fc-back-head">
+                    <span class="fc-back-word" id="fc-back-word"></span>
+                    <span class="fc-back-reading" id="fc-back-reading"></span>
+                  </div>
+                  <div class="fc-meaning" id="fc-back-meaning"></div>
+                  <div class="fc-context" id="fc-back-context"></div>
+                </div>
+                <div class="fc-hint">Phím 1 – 4 để chọn mức nhớ</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fc-rating-row" id="fc-rating-row">
+            <button class="rate-btn r1" data-q="1">Quên</button>
+            <button class="rate-btn r2" data-q="2">Khó</button>
+            <button class="rate-btn r3" data-q="3">Nhớ</button>
+            <button class="rate-btn r4" data-q="4">Dễ</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: SUBTITLES & VIETSUB SRT -->
+      <section class="view" id="view-subtitles">
+        <div class="toolbar glass-panel sub-toolbar">
+          <div class="toolbar-filters">
+            <select id="sub-movie-select" class="glass-select" aria-label="Chọn phim">
+              <option value="">Chưa có phim nào</option>
+            </select>
+            <input type="file" id="sub-srt-file" accept=".srt,.vtt,text/plain" style="display:none" />
+            <button class="liquid-btn primary small" id="btn-full-movie-job">✨ Dịch cả phim</button>
+            <button class="liquid-btn soft small" id="btn-upload-vi-srt">📂 Nạp .srt Việt</button>
+            <span class="sub-custom-badge" id="sub-custom-badge" style="display:none">
+              <span id="sub-custom-name"></span>
+              <button class="sub-clear-btn" id="btn-clear-vi-srt" title="Gỡ file .srt và dùng lại Vietsub AI">✕</button>
+            </span>
+          </div>
+
+          <div class="toolbar-filters">
+            <div class="offset-pill" title="Chỉnh lệch thời gian Vietsub so với phim (tự đồng bộ sang IINA)">
+              <span class="offset-label">Lệch giờ</span>
+              <button class="offset-btn" data-delta="-0.5">-0.5s</button>
+              <button class="offset-btn" data-delta="-0.1">-0.1s</button>
+              <button class="offset-val" id="sub-offset-val" title="Bấm để đặt về 0.0s">0.0s</button>
+              <button class="offset-btn" data-delta="0.1">+0.1s</button>
+              <button class="offset-btn" data-delta="0.5">+0.5s</button>
+            </div>
+            <a class="icon-pill" id="btn-dl-vi-srt" href="#" title="Tải file .srt Vietsub">⬇ VI</a>
+            <a class="icon-pill" id="btn-dl-ja-srt" href="#" title="Tải file .srt Tiếng Nhật">⬇ JP</a>
+          </div>
+        </div>
+
+        <div class="toolbar glass-panel sub-search-bar">
+          <div class="search-wrap">
+            <span class="search-ico">⌕</span>
+            <input type="text" id="sub-search-input" placeholder="Tìm nhanh câu thoại để sửa..." autocomplete="off" />
+          </div>
+          <span class="sub-meta-hint" id="sub-meta-hint">Chọn phim để chỉnh sửa phụ đề</span>
+        </div>
+
+        <div class="sub-list" id="sub-list"></div>
+      </section>
+
+      <!-- VIEW 6: CONNECT & CLOUD ACCOUNT -->
+      <section class="view" id="view-connect">
+        <div class="connect-grid">
+          <div class="connect-card glass-panel">
+            <h3>☁️ Tài khoản Cloudflare Sync</h3>
+            <div id="cloud-logged-out">
+              <p>Đăng nhập cùng tài khoản trên Mac và Android để đồng bộ từ vựng qua mọi mạng 4G/Wi-Fi.</p>
+              <div class="cloud-form">
+                <input type="email" id="cloud-email" class="glass-input" placeholder="Email của bạn" />
+                <input type="password" id="cloud-password" class="glass-input" placeholder="Mật khẩu (tối thiểu 6 ký tự)" />
+                <div class="cloud-actions">
+                  <button class="liquid-btn primary" id="btn-cloud-login">Đăng nhập</button>
+                  <button class="liquid-btn soft" id="btn-cloud-register">Tạo tài khoản</button>
+                </div>
+              </div>
+            </div>
+            <div id="cloud-logged-in" style="display:none">
+              <p>Đã kết nối Cloudflare D1 với tài khoản <strong id="cloud-user-email"></strong>.</p>
+              <p class="cloud-sub" id="cloud-last-sync"></p>
+              <div class="cloud-actions">
+                <button class="liquid-btn primary" id="btn-cloud-sync">☁️ Đồng bộ ngay</button>
+                <button class="liquid-btn ghost" id="btn-cloud-logout">Đăng xuất</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="connect-card glass-panel">
+            <h3>🎬 Phim trên IINA</h3>
+            <p>Đã kết nối sẵn. Rê chuột vào từ trên phụ đề và nhấn nút <strong>＋</strong> để lưu thể từ điển vào Sakura Kotoba.</p>
+          </div>
+
+          <div class="connect-card glass-panel">
+            <h3>🌐 Tiện ích lướt Web</h3>
+            <p>Mở <code>chrome://extensions</code> → bật <strong>Developer mode</strong> → <strong>Load unpacked</strong> → chọn thư mục:</p>
+            <div class="path-box">
+              <code id="ext-path">/Users/ntlong/.gemini/antigravity/scratch/sakura-kotoba/browser-extension</code>
+              <button class="liquid-btn soft small" id="btn-copy-ext-path">Chép</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Minimal Add / Lookup Modal -->
+  <div class="modal-backdrop" id="add-modal">
+    <div class="modal glass-panel">
+      <div class="modal-head">
+        <h3>Thêm từ mới</h3>
+        <button class="icon-btn" id="btn-close-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="lookup-row">
+          <input type="text" id="input-word" class="glass-input" placeholder="Nhập từ tiếng Nhật (VD: 支え合う)..." />
+          <button class="liquid-btn primary" id="btn-auto-lookup">Tra</button>
+        </div>
+
+        <div class="form-grid">
+          <input type="text" id="input-reading" class="glass-input" placeholder="Cách đọc (Furigana)" />
+          <select id="input-topic" class="glass-select full"></select>
+        </div>
+
+        <input type="text" id="input-meaning" class="glass-input" placeholder="Nghĩa tiếng Việt" />
+        <textarea id="input-context" class="glass-input" rows="2" placeholder="Câu ví dụ (không bắt buộc)"></textarea>
+      </div>
+      <div class="modal-foot">
+        <button class="liquid-btn ghost" id="btn-cancel-modal">Hủy</button>
+        <button class="liquid-btn primary" id="btn-save-word">Lưu thẻ</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast glass-panel" id="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

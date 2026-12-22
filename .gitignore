@@ -1,0 +1,40 @@
+# macOS / OS files
+.DS_Store
+._*
+*.swp
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Secrets, signing keys, and personal vocabulary database
+*.pem
+*.crx
+*.jks
+*.keystore
+data/
+*.db
+*.sqlite
+*.sqlite3
+cloud_session.json
+
+# Built release archives & compiled app bundles (attached via GitHub Releases)
+dist/
+Sakura Kotoba.app/
+*.apk
+*.dmg
+*.iinaplgz
+
+# Compiled native macOS helper binaries (rebuilt from source or shipped in Release)
+jp_audio_extract
+jp_pgs_ocr
+jp_sub_resegment
+macos-app/generate_icon
+
+# Android Gradle build outputs
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/local.properties
+android-app/.idea/

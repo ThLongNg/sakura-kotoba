@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sakura-kotoba-sync",
+  "main": "worker.js",
+  "compatibility_date": "2026-04-01",
+  "placement": {
+    "mode": "smart"
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sakura-kotoba-db",
+      "database_id": "407438e9-2a11-4082-8635-07ea1bbdeabc"
+    }
+  ]
+}

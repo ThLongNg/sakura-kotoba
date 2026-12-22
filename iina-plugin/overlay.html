@@ -1,0 +1,2127 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Hiragino Sans", "Yu Gothic", sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      pointer-events: none;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #drag-shield {
+      position: fixed;
+      inset: 0;
+      z-index: 940;
+      display: none;
+      cursor: grabbing;
+      pointer-events: auto;
+      background: transparent;
+    }
+
+    /* Unified Top-Right Trigger + Control Drawer */
+    #studio-wrap {
+      position: fixed;
+      top: 44px;
+      right: 18px;
+      z-index: 960;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    #studio-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 999px;
+      background: rgba(24, 18, 26, 0.78);
+      backdrop-filter: blur(20px) saturate(165%);
+      -webkit-backdrop-filter: blur(20px) saturate(165%);
+      border: 1px solid rgba(249, 168, 212, 0.38);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      color: #fdf2f8;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      pointer-events: auto;
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: opacity 0.25s ease, transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    #studio-pill.visible,
+    #studio-pill:hover,
+    #studio-pill.open {
+      opacity: 0.97;
+      transform: translateY(0);
+    }
+    #studio-pill.open {
+      background: linear-gradient(135deg, rgba(244, 122, 176, 0.92), rgba(228, 82, 144, 0.92));
+      border-color: rgba(255, 228, 240, 0.8);
+      color: #ffffff;
+    }
+    #pill-badge {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #fbcfe8;
+      padding-left: 6px;
+      border-left: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    #studio-pill.open #pill-badge { color: #ffffff; }
+    #pill-badge.visible { display: inline-flex; }
+    .pulse-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #f472b6;
+      animation: pulse 1.1s ease-in-out infinite;
+    }
+    #studio-pill.open .pulse-dot { background: #ffffff; }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.75); }
+    }
+
+    /* Unified Liquid Glass Panel */
+    #studio-panel {
+      display: none;
+      width: 342px;
+      max-height: min(560px, calc(100vh - 116px));
+      overflow-y: auto;
+      padding: 13px;
+      border-radius: 18px;
+      background: rgba(22, 17, 25, 0.93);
+      backdrop-filter: blur(26px) saturate(175%);
+      -webkit-backdrop-filter: blur(26px) saturate(175%);
+      border: 1px solid rgba(249, 168, 212, 0.42);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      color: #fdf2f8;
+      pointer-events: auto;
+      flex-direction: column;
+      gap: 10px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(249, 168, 212, 0.35) transparent;
+    }
+    #studio-panel::-webkit-scrollbar { width: 5px; }
+    #studio-panel::-webkit-scrollbar-thumb {
+      background: rgba(249, 168, 212, 0.32);
+      border-radius: 999px;
+    }
+    #studio-panel.open { display: flex; }
+
+    .st-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .st-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .st-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #fbcfe8;
+    }
+    .st-movie {
+      font-size: 11px;
+      color: #cbd5e1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 260px;
+    }
+    .st-close {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: none;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fbcfe8;
+      cursor: pointer;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .st-close:hover { background: rgba(244, 114, 182, 0.35); color: #fff; }
+
+    /* Main Panel Tabs */
+    .panel-tabs {
+      display: flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 11px;
+      background: rgba(0, 0, 0, 0.34);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .panel-tab {
+      flex: 1;
+      height: 28px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .panel-tab:hover { color: #ffffff; background: rgba(255, 255, 255, 0.06); }
+    .panel-tab.active {
+      background: linear-gradient(135deg, rgba(244, 122, 176, 0.9), rgba(228, 82, 144, 0.9));
+      color: #ffffff;
+      box-shadow: 0 2px 10px rgba(228, 82, 144, 0.38);
+    }
+
+    .tab-pane { display: none; flex-direction: column; gap: 10px; }
+    .tab-pane.active { display: flex; }
+
+    .st-card {
+      padding: 10px 11px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .st-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .st-label {
+      font-size: 12.2px;
+      font-weight: 700;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .st-sub {
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+
+    /* Pastel iOS Switch */
+    .switch {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      cursor: pointer;
+      transition: background 0.18s ease;
+      flex-shrink: 0;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: transform 0.18s ease;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+    .switch.on {
+      background: linear-gradient(135deg, #f47ab0, #e45290);
+      border-color: rgba(255, 228, 240, 0.65);
+    }
+    .switch.on::after { transform: translateX(16px); }
+
+    /* Segmented Controls */
+    .seg-bar {
+      display: flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .seg-btn {
+      flex: 1;
+      height: 25px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 11.2px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+      padding: 0 5px;
+    }
+    .seg-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.08); }
+    .seg-btn.active {
+      background: linear-gradient(135deg, rgba(244, 122, 176, 0.85), rgba(228, 82, 144, 0.85));
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(228, 82, 144, 0.35);
+    }
+    .seg-btn.pgs-btn {
+      display: none;
+      flex: 0 0 auto;
+      color: #fde68a;
+    }
+    .seg-btn.pgs-btn.visible { display: inline-flex; align-items: center; justify-content: center; }
+
+    /* Sliders & Steppers */
+    .size-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .size-tag {
+      font-size: 11px;
+      color: #cbd5e1;
+      width: 58px;
+      flex-shrink: 0;
+    }
+    .size-tag.narrow { width: 44px; }
+    .step-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fce7f3;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .step-btn:hover { background: rgba(244, 114, 182, 0.35); color: #fff; }
+    .size-range {
+      flex: 1;
+      accent-color: #f472b6;
+      cursor: pointer;
+      height: 4px;
+      min-width: 0;
+    }
+    .size-val {
+      width: 38px;
+      text-align: right;
+      font-size: 11px;
+      font-weight: 700;
+      color: #f9a8d4;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .chip-toggle {
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip-toggle.on {
+      background: rgba(244, 114, 182, 0.25);
+      border-color: rgba(249, 168, 212, 0.6);
+      color: #fce7f3;
+    }
+
+    /* Style Studio Specific Controls */
+    .mini-preview-stage {
+      position: relative;
+      border-radius: 12px;
+      padding: 12px 10px;
+      background:
+        radial-gradient(circle at 22% 24%, rgba(255, 182, 193, 0.28), transparent 48%),
+        radial-gradient(circle at 80% 78%, rgba(56, 189, 248, 0.22), transparent 52%),
+        linear-gradient(135deg, #1b2234 0%, #2a2130 50%, #141926 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      overflow: hidden;
+      min-height: 78px;
+    }
+    .preview-pill {
+      display: inline-block;
+      text-align: center;
+      max-width: 100%;
+      transition: all 0.12s ease;
+    }
+    .preview-pill rt {
+      font-size: 0.44em;
+      font-weight: 400;
+      color: var(--furi-color, #cbd5e1);
+      text-shadow: var(--furi-shadow, none);
+    }
+
+    .style-select {
+      flex: 1;
+      min-width: 0;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(15, 13, 20, 0.78);
+      color: #fdf2f8;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 0 8px;
+      cursor: pointer;
+      outline: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .style-select:focus { border-color: rgba(249, 168, 212, 0.75); }
+
+    .swatch-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .swatch {
+      width: 21px;
+      height: 21px;
+      border-radius: 999px;
+      border: 2px solid rgba(255, 255, 255, 0.24);
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+      flex-shrink: 0;
+    }
+    .swatch:hover { transform: scale(1.12); }
+    .swatch.active {
+      border-color: #f472b6;
+      box-shadow: 0 0 0 2px rgba(244, 114, 182, 0.45);
+      transform: scale(1.08);
+    }
+    .color-picker-wrap {
+      position: relative;
+      width: 23px;
+      height: 23px;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1.5px dashed rgba(249, 168, 212, 0.75);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: conic-gradient(#f472b6, #fde047, #6ee7b7, #93c5fd, #c4b5fd, #f472b6);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .color-picker-wrap input[type="color"] {
+      position: absolute;
+      inset: -6px;
+      width: 36px;
+      height: 36px;
+      opacity: 0;
+      cursor: pointer;
+      border: none;
+    }
+    .color-hex {
+      font-size: 10.5px;
+      color: #cbd5e1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-left: auto;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+    }
+
+    /* Full-Movie Progress & Action Button */
+    .prog-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    .prog-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #f9a8d4, #e45290);
+      transition: width 0.35s ease;
+    }
+    .primary-action {
+      width: 100%;
+      height: 32px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 228, 240, 0.55);
+      background: linear-gradient(135deg, #f47ab0, #e45290);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .primary-action:hover { transform: translateY(-1px); }
+    .primary-action.running {
+      background: rgba(244, 114, 182, 0.22);
+      border-color: rgba(249, 168, 212, 0.65);
+      color: #fce7f3;
+    }
+
+    /* Layout Presets */
+    .preset-row {
+      display: flex;
+      gap: 5px;
+    }
+    .preset-btn {
+      flex: 1;
+      height: 26px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      padding: 0 6px;
+      transition: all 0.14s ease;
+    }
+    .preset-btn:hover { background: rgba(244, 114, 182, 0.28); color: #fff; border-color: rgba(249, 168, 212, 0.5); }
+    .preset-btn.active {
+      background: rgba(244, 114, 182, 0.32);
+      border-color: rgba(249, 168, 212, 0.72);
+      color: #ffffff;
+    }
+    .hint-note {
+      font-size: 10.5px;
+      color: #94a3b8;
+      line-height: 1.35;
+    }
+
+    /* Independent Freely Draggable Subtitle Boxes (JP & VI) */
+    .sub-box {
+      position: fixed;
+      transform: translate(-50%, -50%);
+      max-width: 92vw;
+      text-align: center;
+      pointer-events: auto;
+      z-index: 900;
+      display: none;
+    }
+    .sub-box.has-content { display: block; }
+    .sub-box.dragging { z-index: 950; cursor: grabbing; }
+
+    .sub-pill {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 90vw;
+      border-radius: 12px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .sub-box:hover .sub-pill,
+    .sub-box.dragging .sub-pill {
+      outline: 1px dashed rgba(249, 168, 212, 0.55);
+      outline-offset: 2px;
+    }
+    .sub-box.dragging .sub-pill {
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+    }
+
+    .drag-grip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      align-self: stretch;
+      margin-left: -6px;
+      color: rgba(249, 168, 212, 0.9);
+      font-size: 14px;
+      letter-spacing: -2px;
+      cursor: grab;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      flex-shrink: 0;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+    }
+    .sub-box:hover .drag-grip,
+    .sub-box.dragging .drag-grip { opacity: 0.92; }
+    .sub-box.dragging .drag-grip { cursor: grabbing; }
+
+    .sub-pill.style-jp {
+      line-height: 1.85;
+    }
+    .sub-pill.style-jp.no-furi {
+      line-height: 1.48;
+    }
+    .sub-pill.style-vi {
+      line-height: 1.45;
+      cursor: grab;
+    }
+    .sub-content {
+      display: inline-block;
+      text-align: center;
+    }
+
+    .word-token {
+      cursor: pointer;
+      border-radius: 5px;
+      padding: 2px 2px 0;
+      transition: background 0.12s, color 0.12s;
+      display: inline-block;
+    }
+    .word-token:hover,
+    .word-token.active {
+      background: rgba(232, 92, 148, 0.55);
+      color: #fff3f8;
+    }
+    ruby { ruby-position: over; ruby-align: center; }
+    rt {
+      font-size: 0.44em;
+      color: var(--furi-color, #cbd5e1);
+      text-shadow: var(--furi-shadow, none);
+      font-weight: 400;
+      line-height: 1.1;
+      letter-spacing: 0.02em;
+    }
+    .word-token:hover rt,
+    .word-token.active rt { color: #ffd6e7; }
+
+    /* Dictionary Hover Popup */
+    #popup {
+      position: fixed;
+      display: none;
+      background: rgba(28, 22, 28, 0.95);
+      border: 1px solid rgba(244, 158, 194, 0.48);
+      border-radius: 14px;
+      padding: 12px 15px;
+      min-width: 260px;
+      max-width: 390px;
+      color: #f8fafc;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
+      pointer-events: auto;
+      z-index: 999;
+    }
+    .p-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+    .p-title-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .p-word { font-size: 22px; font-weight: 700; color: #fbcfe8; }
+    .p-surface {
+      font-size: 12px;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 2px 7px;
+      border-radius: 999px;
+      display: none;
+    }
+    .btn-add {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 214, 231, 0.6);
+      background: linear-gradient(135deg, #f47ab0, #e45290);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-add:hover { transform: scale(1.06); }
+    .btn-add.saved {
+      background: rgba(52, 211, 153, 0.22);
+      border-color: rgba(110, 231, 183, 0.55);
+      color: #a7f3d0;
+    }
+    .btn-add:disabled { opacity: 0.65; cursor: default; transform: none; }
+    .p-read { font-size: 14px; color: #f9a8d4; margin-bottom: 6px; }
+    .p-mean { font-size: 14px; line-height: 1.48; color: #f1f5f9; }
+    .p-status { margin-top: 7px; font-size: 11.5px; color: #fda4af; display: none; }
+  </style>
+</head>
+<body>
+  <div id="drag-shield" data-clickable></div>
+
+  <div id="studio-wrap">
+    <button id="studio-pill" title="Mở bảng điều khiển phụ đề Sakura" data-clickable>
+      <span data-clickable>🌸 Phụ đề</span>
+      <span id="pill-badge" data-clickable>
+        <span class="pulse-dot" id="pill-dot" data-clickable></span>
+        <span id="pill-badge-text" data-clickable></span>
+      </span>
+    </button>
+
+    <div id="studio-panel" data-clickable>
+      <div class="st-head" data-clickable>
+        <div class="st-title-wrap" data-clickable>
+          <span class="st-title" data-clickable>🌸 Sakura Phụ đề</span>
+          <span class="st-movie" id="st-movie-name" data-clickable>Chưa mở phim</span>
+        </div>
+        <button class="st-close" id="btn-panel-close" data-clickable>✕</button>
+      </div>
+
+      <!-- TOP SEGMENTED TABS: ĐIỀU KHIỂN | GIAO DIỆN -->
+      <div class="panel-tabs" data-clickable>
+        <button class="panel-tab active" id="tab-btn-control" data-clickable>🎛 Điều khiển</button>
+        <button class="panel-tab" id="tab-btn-style" data-clickable>🎨 Giao diện</button>
+      </div>
+
+      <!-- TAB 1: ĐIỀU KHIỂN -->
+      <div class="tab-pane active" id="tab-pane-control" data-clickable>
+        <!-- SECTION 1: JAPANESE SUBTITLE -->
+        <div class="st-card" data-clickable>
+          <div class="st-row" data-clickable>
+            <span class="st-label" data-clickable>🇯🇵 Tiếng Nhật</span>
+            <div style="display:flex;align-items:center;gap:6px" data-clickable>
+              <button class="chip-toggle on" id="btn-furi-toggle" title="Bật/tắt phiên âm Furigana trên chữ Kanji" data-clickable>あ Furigana</button>
+              <div class="switch on" id="sw-jp" data-clickable></div>
+            </div>
+          </div>
+          <div class="seg-bar" data-clickable>
+            <button class="seg-btn active" id="btn-jp-movie" data-clickable>Từ phim</button>
+            <button class="seg-btn" id="btn-jp-ai" data-clickable>AI Nghe</button>
+            <button class="seg-btn pgs-btn" id="btn-pgs-ocr" title="Đọc chữ Nhật trực tiếp từ phụ đề ảnh PGS của phim MKV" data-clickable>🔍 Đọc PGS</button>
+          </div>
+          <div class="size-row" data-clickable>
+            <span class="size-tag narrow" data-clickable>Cỡ chữ</span>
+            <button class="step-btn" id="btn-jp-minus" data-clickable>−</button>
+            <input class="size-range" id="range-jp-size" type="range" min="16" max="64" step="1" value="32" data-clickable />
+            <button class="step-btn" id="btn-jp-plus" data-clickable>+</button>
+            <span class="size-val" id="val-jp-size" data-clickable>32px</span>
+          </div>
+        </div>
+
+        <!-- SECTION 2: VIETNAMESE SUBTITLE -->
+        <div class="st-card" data-clickable>
+          <div class="st-row" data-clickable>
+            <span class="st-label" data-clickable>🇻🇳 Tiếng Việt</span>
+            <div class="switch on" id="sw-vi" data-clickable></div>
+          </div>
+          <div class="seg-bar" data-clickable>
+            <button class="seg-btn active" id="btn-vi-movie" data-clickable>Từ phim (.srt)</button>
+            <button class="seg-btn" id="btn-vi-ai" data-clickable>AI Dịch chuẩn</button>
+          </div>
+          <div class="size-row" data-clickable>
+            <span class="size-tag narrow" data-clickable>Cỡ chữ</span>
+            <button class="step-btn" id="btn-vi-minus" data-clickable>−</button>
+            <input class="size-range" id="range-vi-size" type="range" min="14" max="52" step="1" value="22" data-clickable />
+            <button class="step-btn" id="btn-vi-plus" data-clickable>+</button>
+            <span class="size-val" id="val-vi-size" data-clickable>22px</span>
+          </div>
+        </div>
+
+        <!-- SECTION 3: FULL MOVIE RESILIENT TRANSCRIBE + LLM TRANSLATE -->
+        <div class="st-card" data-clickable>
+          <div class="st-row" data-clickable>
+            <span class="st-label" data-clickable>✨ Dịch cả bộ phim</span>
+            <span class="st-sub" id="st-job-label" data-clickable>Chưa chạy</span>
+          </div>
+          <div class="prog-track" data-clickable>
+            <div class="prog-fill" id="st-job-bar" data-clickable></div>
+          </div>
+          <button class="primary-action" id="btn-full-job" data-clickable>✨ Nghe &amp; Dịch chuẩn cả phim</button>
+        </div>
+
+        <!-- SECTION 4: LAYOUT PRESETS & OPTIONAL PGS MARGIN -->
+        <div class="st-card" data-clickable>
+          <div class="preset-row" data-clickable>
+            <button class="preset-btn" id="btn-layout-vi-top" data-clickable>Việt trên • Nhật dưới</button>
+            <button class="preset-btn" id="btn-layout-jp-top" data-clickable>Nhật trên • Việt dưới</button>
+            <button class="preset-btn" id="btn-layout-reset" style="flex:0 0 auto" title="Đặt lại vị trí & cỡ chữ" data-clickable>↺</button>
+          </div>
+          <div class="size-row" id="pgs-pos-row" style="display:none" data-clickable>
+            <span class="size-tag" style="width:62px" data-clickable>Ảnh PGS</span>
+            <button class="step-btn" id="btn-pgs-minus" data-clickable>−</button>
+            <input class="size-range" id="range-pgs-pos" type="range" min="0" max="150" step="1" value="100" data-clickable />
+            <button class="step-btn" id="btn-pgs-plus" data-clickable>+</button>
+            <span class="size-val" id="val-pgs-pos" data-clickable>100%</span>
+          </div>
+          <div class="hint-note" data-clickable>Kéo trực tiếp từng khung phụ đề để đặt bất kỳ đâu (kể cả viền đen). Xuất tự động <code>.ja.sakura.srt</code> &amp; <code>.vi.sakura.srt</code> cạnh phim.</div>
+        </div>
+      </div>
+
+      <!-- TAB 2: GIAO DIỆN (FONT, MÀU SẮC, ĐỘ MỜ, VIỀN CHỮ, KHUNG NỀN) -->
+      <div class="tab-pane" id="tab-pane-style" data-clickable>
+        <!-- Scope Switcher: JP | VI | BOTH -->
+        <div class="seg-bar" data-clickable>
+          <button class="seg-btn active" id="scope-jp" data-clickable>🇯🇵 Phụ đề Nhật</button>
+          <button class="seg-btn" id="scope-vi" data-clickable>🇻🇳 Phụ đề Việt</button>
+          <button class="seg-btn" id="scope-both" data-clickable>✨ Cả hai</button>
+        </div>
+
+        <!-- Live Mini Cinema Preview -->
+        <div class="mini-preview-stage" data-clickable>
+          <div class="preview-pill" id="preview-vi" data-clickable>Chẳng mấy chốc sẽ phải chia tay</div>
+          <div class="preview-pill" id="preview-jp" data-clickable><ruby>程<rt>ほど</rt></ruby>なく、お<ruby>別<rt>わか</rt></ruby>れです</div>
+        </div>
+
+        <!-- Quick Presets -->
+        <div class="st-card" data-clickable>
+          <div class="st-row" data-clickable>
+            <span class="st-label" data-clickable>✨ Mẫu giao diện nhanh</span>
+            <button class="chip-toggle" id="btn-style-reset" title="Đặt lại giao diện mặc định" data-clickable>↺ Mặc định</button>
+          </div>
+          <div class="preset-grid" data-clickable>
+            <button class="preset-btn" id="preset-cinema" data-clickable>🎬 Rạp chiếu (Không khung)</button>
+            <button class="preset-btn" id="preset-glass" data-clickable>🌸 Kính mờ Sakura</button>
+            <button class="preset-btn" id="preset-minimal" data-clickable>🖤 Tối giản sắc nét</button>
+            <button class="preset-btn" id="preset-jpfilm" data-clickable>🎞️ Phim Nhật (Mincho)</button>
+          </div>
+        </div>
+
+        <!-- Font, Weight, Opacity, Spacing -->
+        <div class="st-card" data-clickable>
+          <span class="st-label" data-clickable>🔤 Font chữ &amp; Độ mờ chữ</span>
+          <div class="size-row" data-clickable>
+            <span class="size-tag" data-clickable>Font chữ</span>
+            <select class="style-select" id="sel-font-family" data-clickable>
+              <option value="system">Mặc định macOS (SF + Hiragino)</option>
+              <option value="hiragino">Hiragino Sans (Hiện đại)</option>
+              <option value="maru">Hiragino Maru (Tròn mềm)</option>
+              <option value="mincho">Hiragino Mincho (Có chân)</option>
+              <option value="yugothic">YuGothic (Gọn sắc nét)</option>
+              <option value="klee">Klee (Viết tay anime)</option>
+              <option value="tsukushi">Tsukushi Round (Thanh lịch)</option>
+            </select>
+          </div>
+          <div class="seg-bar" data-clickable>
+            <button class="seg-btn" id="wt-400" data-clickable>Mảnh</button>
+            <button class="seg-btn" id="wt-500" data-clickable>Vừa</button>
+            <button class="seg-btn" id="wt-600" data-clickable>Đậm</button>
+            <button class="seg-btn" id="wt-700" data-clickable>Rất đậm</button>
+          </div>
+          <div class="size-row" data-clickable>
+            <span class="size-tag" data-clickable>Độ mờ chữ</span>
+            <input class="size-range" id="range-text-opacity" type="range" min="20" max="100" step="1" value="100" data-clickable />
+            <span class="size-val" id="val-text-opacity" data-clickable>100%</span>
+          </div>
+          <div class="size-row" data-clickable>
+            <span class="size-tag" data-clickable>Giãn chữ</span>
+            <input class="size-range" id="range-letter-spacing" type="range" min="-0.5" max="3" step="0.1" value="0" data-clickable />
+            <span class="size-val" id="val-letter-spacing" data-clickable>0px</span>
+          </div>
+        </div>
+
+        <!-- Text & Furigana Colors -->
+        <div class="st-card" data-clickable>
+          <span class="st-label" data-clickable>🎨 Màu sắc chữ</span>
+          <div class="swatch-row" id="swatches-text-color" data-clickable>
+            <button class="swatch" data-color="#ffffff" style="background:#ffffff" title="Trắng tinh" data-clickable></button>
+            <button class="swatch" data-color="#fde047" style="background:#fde047" title="Vàng rạp chiếu" data-clickable></button>
+            <button class="swatch" data-color="#ffe4f1" style="background:#ffe4f1" title="Hồng anh đào" data-clickable></button>
+            <button class="swatch" data-color="#fef3c7" style="background:#fef3c7" title="Kem ấm" data-clickable></button>
+            <button class="swatch" data-color="#bae6fd" style="background:#bae6fd" title="Xanh băng" data-clickable></button>
+            <button class="swatch" data-color="#bbf7d0" style="background:#bbf7d0" title="Xanh ngọc nhạt" data-clickable></button>
+            <label class="color-picker-wrap" title="Chọn màu chữ tùy ý" data-clickable>
+              <input type="color" id="pick-text-color" value="#ffffff" data-clickable />
+            </label>
+            <span class="color-hex" id="hex-text-color" data-clickable>#ffffff</span>
+          </div>
+          <div id="furi-color-block" style="display:flex;flex-direction:column;gap:6px;margin-top:2px" data-clickable>
+            <span class="st-sub" data-clickable>Màu phiên âm Furigana (あ)</span>
+            <div class="swatch-row" id="swatches-furi-color" data-clickable>
+              <button class="swatch" data-color="#cbd5e1" style="background:#cbd5e1" title="Xám sáng" data-clickable></button>
+              <button class="swatch" data-color="#f9a8d4" style="background:#f9a8d4" title="Hồng Sakura" data-clickable></button>
+              <button class="swatch" data-color="#fef08a" style="background:#fef08a" title="Vàng nhạt" data-clickable></button>
+              <button class="swatch" data-color="#93c5fd" style="background:#93c5fd" title="Xanh dương nhạt" data-clickable></button>
+              <button class="swatch" data-color="#ffffff" style="background:#ffffff" title="Trắng" data-clickable></button>
+              <label class="color-picker-wrap" title="Chọn màu Furigana tùy ý" data-clickable>
+                <input type="color" id="pick-furi-color" value="#cbd5e1" data-clickable />
+              </label>
+              <span class="color-hex" id="hex-furi-color" data-clickable>#cbd5e1</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Text Stroke (Viền chữ) & Drop Shadow -->
+        <div class="st-card" data-clickable>
+          <span class="st-label" data-clickable>✏️ Viền chữ &amp; Đổ bóng</span>
+          <div class="size-row" data-clickable>
+            <span class="size-tag" data-clickable>Viền chữ</span>
+            <input class="size-range" id="range-stroke-width" type="range" min="0" max="4" step="0.2" value="1" data-clickable />
+            <span class="size-val" id="val-stroke-width" data-clickable>1.0px</span>
+          </div>
+          <div class="swatch-row" id="swatches-stroke-color" data-clickable>
+            <button class="swatch" data-color="#000000" style="background:#000000" title="Đen chuẩn" data-clickable></button>
+            <button class="swatch" data-color="#1e293b" style="background:#1e293b" title="Xanh đen" data-clickable></button>
+            <button class="swatch" data-color="#3b0764" style="background:#3b0764" title="Tím đậm" data-clickable></button>
+            <button class="swatch" data-color="#451a03" style="background:#451a03" title="Nâu đậm" data-clickable></button>
+            <button class="swatch" data-color="#ffffff" style="background:#ffffff" title="Trắng" data-clickable></button>
+            <label class="color-picker-wrap" title="Chọn màu viền chữ tùy ý" data-clickable>
+              <input type="color" id="pick-stroke-color" value="#000000" data-clickable />
+            </label>
+            <span class="color-hex" id="hex-stroke-color" data-clickable>#000000</span>
+          </div>
+          <div class="size-row" data-clickable>
+            <span class="size-tag" data-clickable>Đổ bóng</span>
+            <div class="seg-bar" style="flex:1" data-clickable>
+              <button class="seg-btn" id="sh-0" data-clickable>Tắt</button>
+              <button class="seg-btn" id="sh-1" data-clickable>Nhẹ</button>
+              <button class="seg-btn" id="sh-2" data-clickable>Đậm</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Frame / Box Styling (Chỉnh khung & viền khung) -->
+        <div class="st-card" data-clickable>
+          <span class="st-label" data-clickable>🖼 Khung nền &amp; Viền khung</span>
+          <div class="seg-bar" data-clickable>
+            <button class="seg-btn" id="box-none" data-clickable>Không</button>
+            <button class="seg-btn" id="box-dark" data-clickable>Nền tối</button>
+            <button class="seg-btn" id="box-glass" data-clickable>Kính mờ</button>
+            <button class="seg-btn" id="box-pill" data-clickable>Viên thuốc</button>
+          </div>
+          <div id="box-detail-controls" style="display:flex;flex-direction:column;gap:8px" data-clickable>
+            <div class="size-row" data-clickable>
+              <span class="size-tag" data-clickable>Độ mờ nền</span>
+              <input class="size-range" id="range-bg-opacity" type="range" min="0" max="100" step="1" value="84" data-clickable />
+              <span class="size-val" id="val-bg-opacity" data-clickable>84%</span>
+            </div>
+            <div class="swatch-row" id="swatches-bg-color" data-clickable>
+              <button class="swatch" data-color="#0f1115" style="background:#0f1115" title="Đen rạp" data-clickable></button>
+              <button class="swatch" data-color="#141016" style="background:#141016" title="Hồng đêm" data-clickable></button>
+              <button class="swatch" data-color="#0c192c" style="background:#0c192c" title="Xanh đêm" data-clickable></button>
+              <button class="swatch" data-color="#27272a" style="background:#27272a" title="Xám khói" data-clickable></button>
+              <button class="swatch" data-color="#ffffff" style="background:#ffffff" title="Trắng mờ" data-clickable></button>
+              <label class="color-picker-wrap" title="Chọn màu khung tùy ý" data-clickable>
+                <input type="color" id="pick-bg-color" value="#0f1115" data-clickable />
+              </label>
+              <span class="color-hex" id="hex-bg-color" data-clickable>#0f1115</span>
+            </div>
+            <div class="size-row" data-clickable>
+              <span class="size-tag" data-clickable>Bo góc</span>
+              <input class="size-range" id="range-box-radius" type="range" min="0" max="28" step="1" value="12" data-clickable />
+              <span class="size-val" id="val-box-radius" data-clickable>12px</span>
+            </div>
+            <div class="size-row" data-clickable>
+              <span class="size-tag" data-clickable>Độ rộng</span>
+              <input class="size-range" id="range-box-pad" type="range" min="2" max="22" step="1" value="8" data-clickable />
+              <span class="size-val" id="val-box-pad" data-clickable>8px</span>
+            </div>
+            <div class="st-row" style="padding-top:2px;border-top:1px solid rgba(255,255,255,0.08)" data-clickable>
+              <span class="st-sub" style="font-weight:600;color:#e2e8f0" data-clickable>Viền khung ngoài</span>
+              <div class="switch on" id="sw-box-border" data-clickable></div>
+            </div>
+            <div id="box-border-details" style="display:flex;flex-direction:column;gap:7px" data-clickable>
+              <div class="size-row" data-clickable>
+                <span class="size-tag" data-clickable>Dày viền</span>
+                <input class="size-range" id="range-border-width" type="range" min="1" max="3" step="0.5" value="1" data-clickable />
+                <span class="size-val" id="val-border-width" data-clickable>1px</span>
+              </div>
+              <div class="size-row" data-clickable>
+                <span class="size-tag" data-clickable>Mờ viền</span>
+                <input class="size-range" id="range-border-opacity" type="range" min="0" max="100" step="1" value="20" data-clickable />
+                <span class="size-val" id="val-border-opacity" data-clickable>20%</span>
+              </div>
+              <div class="swatch-row" id="swatches-border-color" data-clickable>
+                <button class="swatch" data-color="#ffffff" style="background:#ffffff" title="Trắng kính" data-clickable></button>
+                <button class="swatch" data-color="#f9a8d4" style="background:#f9a8d4" title="Hồng Sakura" data-clickable></button>
+                <button class="swatch" data-color="#fde047" style="background:#fde047" title="Vàng kim" data-clickable></button>
+                <button class="swatch" data-color="#93c5fd" style="background:#93c5fd" title="Xanh băng" data-clickable></button>
+                <button class="swatch" data-color="#000000" style="background:#000000" title="Đen" data-clickable></button>
+                <label class="color-picker-wrap" title="Chọn màu viền khung tùy ý" data-clickable>
+                  <input type="color" id="pick-border-color" value="#ffffff" data-clickable />
+                </label>
+                <span class="color-hex" id="hex-border-color" data-clickable>#ffffff</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="sub-box-vi" class="sub-box" data-clickable></div>
+  <div id="sub-box-jp" class="sub-box" data-clickable></div>
+
+  <div id="popup" data-clickable>
+    <div class="p-header" data-clickable>
+      <div class="p-title-wrap" data-clickable>
+        <div class="p-word" id="p-word" data-clickable></div>
+        <span class="p-surface" id="p-surface" data-clickable></span>
+      </div>
+      <button class="btn-add" id="btn-save-word" title="Lưu vào Sakura Kotoba" data-clickable>＋</button>
+    </div>
+    <div class="p-read" id="p-read" data-clickable></div>
+    <div class="p-mean" id="p-mean" data-clickable></div>
+    <div class="p-status" id="p-status" data-clickable></div>
+  </div>
+
+  <script>
+    const PREFS_KEY = "sakura_iina_studio_prefs_v4";
+
+    const FONT_MAP = {
+      system: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Hiragino Sans", "Yu Gothic", sans-serif',
+      hiragino: '"Hiragino Sans", "Hiragino Kaku Gothic ProN", -apple-system, sans-serif',
+      maru: '"Hiragino Maru Gothic ProN", "SF Pro Rounded", "Hiragino Sans", sans-serif',
+      mincho: '"Hiragino Mincho ProN", "YuMincho", "Songti SC", Georgia, serif',
+      yugothic: '"YuGothic", "Yu Gothic", "Hiragino Sans", sans-serif',
+      klee: '"Klee", "Hiragino Maru Gothic ProN", cursive, sans-serif',
+      tsukushi: '"Tsukushi A Round Gothic", "Hiragino Maru Gothic ProN", sans-serif',
+    };
+
+    const DEFAULT_JP_STYLE = {
+      fontFamily: "system",
+      fontWeight: 500,
+      letterSpacing: 0,
+      textColor: "#ffffff",
+      textOpacity: 100,
+      furiColor: "#cbd5e1",
+      strokeWidth: 0.8,
+      strokeColor: "#000000",
+      shadowLevel: 1,
+      boxStyle: "dark",
+      bgColor: "#0f1115",
+      bgOpacity: 84,
+      boxRadius: 12,
+      boxPad: 8,
+      boxBorder: true,
+      boxBorderWidth: 1,
+      boxBorderColor: "#ffffff",
+      boxBorderOpacity: 16,
+    };
+
+    const DEFAULT_VI_STYLE = {
+      fontFamily: "system",
+      fontWeight: 500,
+      letterSpacing: 0,
+      textColor: "#ffe4f1",
+      textOpacity: 100,
+      furiColor: "#cbd5e1",
+      strokeWidth: 0.8,
+      strokeColor: "#000000",
+      shadowLevel: 1,
+      boxStyle: "dark",
+      bgColor: "#141016",
+      bgOpacity: 78,
+      boxRadius: 12,
+      boxPad: 7,
+      boxBorder: true,
+      boxBorderWidth: 1,
+      boxBorderColor: "#f9a8d4",
+      boxBorderOpacity: 28,
+    };
+
+    const DEFAULT_PREFS = {
+      jpSize: 32,
+      viSize: 22,
+      jpPos: { xPct: 50, yPct: 87 },
+      viPos: { xPct: 50, yPct: 74 },
+      jpStyle: DEFAULT_JP_STYLE,
+      viStyle: DEFAULT_VI_STYLE,
+    };
+
+    function clamp(v, lo, hi, fallback) {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
+    }
+
+    function normalizeHex(hex, fallback) {
+      const s = String(hex || "").trim().toLowerCase();
+      return /^#[0-9a-f]{6}$/.test(s) ? s : fallback;
+    }
+
+    function sanitizeStyle(raw, def) {
+      const s = raw && typeof raw === "object" ? raw : {};
+      return {
+        fontFamily: FONT_MAP[s.fontFamily] ? s.fontFamily : def.fontFamily,
+        fontWeight: [400, 500, 600, 700].includes(Number(s.fontWeight)) ? Number(s.fontWeight) : def.fontWeight,
+        letterSpacing: clamp(s.letterSpacing, -0.5, 3, def.letterSpacing),
+        textColor: normalizeHex(s.textColor, def.textColor),
+        textOpacity: clamp(s.textOpacity, 20, 100, def.textOpacity),
+        furiColor: normalizeHex(s.furiColor, def.furiColor),
+        strokeWidth: clamp(s.strokeWidth, 0, 4, def.strokeWidth),
+        strokeColor: normalizeHex(s.strokeColor, def.strokeColor),
+        shadowLevel: [0, 1, 2].includes(Number(s.shadowLevel)) ? Number(s.shadowLevel) : def.shadowLevel,
+        boxStyle: ["none", "dark", "glass", "pill"].includes(s.boxStyle) ? s.boxStyle : def.boxStyle,
+        bgColor: normalizeHex(s.bgColor, def.bgColor),
+        bgOpacity: clamp(s.bgOpacity, 0, 100, def.bgOpacity),
+        boxRadius: clamp(s.boxRadius, 0, 28, def.boxRadius),
+        boxPad: clamp(s.boxPad, 2, 22, def.boxPad),
+        boxBorder: typeof s.boxBorder === "boolean" ? s.boxBorder : def.boxBorder,
+        boxBorderWidth: clamp(s.boxBorderWidth, 1, 3, def.boxBorderWidth),
+        boxBorderColor: normalizeHex(s.boxBorderColor, def.boxBorderColor),
+        boxBorderOpacity: clamp(s.boxBorderOpacity, 0, 100, def.boxBorderOpacity),
+      };
+    }
+
+    function loadPrefs() {
+      try {
+        const raw = localStorage.getItem(PREFS_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          return {
+            jpSize: clamp(p.jpSize, 16, 64, DEFAULT_PREFS.jpSize),
+            viSize: clamp(p.viSize, 14, 52, DEFAULT_PREFS.viSize),
+            jpPos: {
+              xPct: clamp(p.jpPos?.xPct, 5, 95, DEFAULT_PREFS.jpPos.xPct),
+              yPct: clamp(p.jpPos?.yPct, 6, 96, DEFAULT_PREFS.jpPos.yPct),
+            },
+            viPos: {
+              xPct: clamp(p.viPos?.xPct, 5, 95, DEFAULT_PREFS.viPos.xPct),
+              yPct: clamp(p.viPos?.yPct, 6, 96, DEFAULT_PREFS.viPos.yPct),
+            },
+            jpStyle: sanitizeStyle(p.jpStyle, DEFAULT_JP_STYLE),
+            viStyle: sanitizeStyle(p.viStyle, DEFAULT_VI_STYLE),
+          };
+        }
+      } catch (_) {}
+      return JSON.parse(JSON.stringify(DEFAULT_PREFS));
+    }
+
+    let prefs = loadPrefs();
+    function savePrefs() {
+      try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (_) {}
+    }
+
+    function hexToRgba(hex, alpha) {
+      const h = normalizeHex(hex, "#000000");
+      const r = parseInt(h.slice(1, 3), 16);
+      const g = parseInt(h.slice(3, 5), 16);
+      const b = parseInt(h.slice(5, 7), 16);
+      const a = Math.min(1, Math.max(0, Number(alpha)));
+      return `rgba(${r}, ${g}, ${b}, ${Math.round(a * 1000) / 1000})`;
+    }
+
+    function buildTextOutlineShadow(strokeW, strokeHex, shadowLevel, opacityAlpha) {
+      const parts = [];
+      const w = Number(strokeW || 0);
+      if (w > 0.05) {
+        const c = hexToRgba(strokeHex, Math.min(1, opacityAlpha * 0.96));
+        const steps = w >= 1.6 ? 12 : 8;
+        for (let i = 0; i < steps; i++) {
+          const ang = (i * 2 * Math.PI) / steps;
+          const dx = Math.round(Math.cos(ang) * w * 100) / 100;
+          const dy = Math.round(Math.sin(ang) * w * 100) / 100;
+          parts.push(`${dx}px ${dy}px 0 ${c}`);
+        }
+        if (w >= 2.2) {
+          const mid = Math.round(w * 0.55 * 100) / 100;
+          for (let i = 0; i < 8; i++) {
+            const ang = (i * 2 * Math.PI) / 8;
+            const dx = Math.round(Math.cos(ang) * mid * 100) / 100;
+            const dy = Math.round(Math.sin(ang) * mid * 100) / 100;
+            parts.push(`${dx}px ${dy}px 0 ${c}`);
+          }
+        }
+      }
+      if (shadowLevel === 1) {
+        parts.push(`0 2px 6px rgba(0, 0, 0, ${Math.round(opacityAlpha * 72) / 100})`);
+      } else if (shadowLevel === 2) {
+        parts.push(`0 2px 5px rgba(0, 0, 0, ${Math.round(opacityAlpha * 95) / 100})`);
+        parts.push(`0 4px 14px rgba(0, 0, 0, ${Math.round(opacityAlpha * 88) / 100})`);
+      }
+      return parts.length ? parts.join(", ") : "none";
+    }
+
+    function applyStyleToPill(pillEl, st, isJp, fontSizePx, isPreview = false) {
+      if (!pillEl || !st) return;
+      const textAlpha = st.textOpacity / 100;
+      const bgAlpha = st.bgOpacity / 100;
+
+      pillEl.style.fontFamily = FONT_MAP[st.fontFamily] || FONT_MAP.system;
+      pillEl.style.fontWeight = String(st.fontWeight);
+      pillEl.style.letterSpacing = `${st.letterSpacing}px`;
+      pillEl.style.fontSize = `${fontSizePx}px`;
+      pillEl.style.color = hexToRgba(st.textColor, textAlpha);
+
+      const scaleFactor = isPreview ? 0.65 : 1.0;
+      const shadowStr = buildTextOutlineShadow(st.strokeWidth * scaleFactor, st.strokeColor, st.shadowLevel, textAlpha);
+      const furiShadowStr = buildTextOutlineShadow(st.strokeWidth * scaleFactor * 0.55, st.strokeColor, st.shadowLevel > 0 ? 1 : 0, textAlpha);
+      pillEl.style.textShadow = shadowStr;
+      pillEl.style.setProperty("--furi-color", hexToRgba(st.furiColor, textAlpha));
+      pillEl.style.setProperty("--furi-shadow", furiShadowStr);
+
+      const padY = isPreview ? Math.max(2, Math.round(st.boxPad * 0.55)) : st.boxPad;
+      const padX = isPreview ? Math.max(6, Math.round(st.boxPad * 1.1 + 4)) : Math.round(st.boxPad * 1.35 + 7);
+      const showFuriPadTop = isJp && !pillEl.classList.contains("no-furi") ? padY + (isPreview ? 2 : 3) : padY;
+
+      if (st.boxStyle === "none") {
+        pillEl.style.background = "transparent";
+        pillEl.style.backdropFilter = "none";
+        pillEl.style.webkitBackdropFilter = "none";
+        pillEl.style.border = "1px solid transparent";
+        pillEl.style.boxShadow = "none";
+        pillEl.style.borderRadius = "8px";
+        pillEl.style.padding = isPreview ? "2px 6px" : "3px 10px";
+      } else {
+        const effBgAlpha = st.boxStyle === "glass" ? Math.min(0.86, bgAlpha) : bgAlpha;
+        pillEl.style.background = hexToRgba(st.bgColor, effBgAlpha);
+        if (st.boxStyle === "glass") {
+          pillEl.style.backdropFilter = "blur(18px) saturate(165%)";
+          pillEl.style.webkitBackdropFilter = "blur(18px) saturate(165%)";
+          pillEl.style.boxShadow = "0 8px 26px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.18)";
+        } else if (st.boxStyle === "pill") {
+          pillEl.style.backdropFilter = "blur(10px)";
+          pillEl.style.webkitBackdropFilter = "blur(10px)";
+          pillEl.style.boxShadow = "0 6px 20px rgba(0, 0, 0, 0.35)";
+        } else {
+          pillEl.style.backdropFilter = "none";
+          pillEl.style.webkitBackdropFilter = "none";
+          pillEl.style.boxShadow = "none";
+        }
+        pillEl.style.borderRadius = st.boxStyle === "pill" ? "999px" : `${st.boxRadius}px`;
+        pillEl.style.padding = `${showFuriPadTop}px ${padX}px ${padY}px`;
+        if (st.boxBorder && st.boxBorderWidth > 0 && st.boxBorderOpacity > 0) {
+          pillEl.style.border = `${st.boxBorderWidth}px solid ${hexToRgba(st.boxBorderColor, st.boxBorderOpacity / 100)}`;
+        } else {
+          pillEl.style.border = "1px solid transparent";
+        }
+      }
+    }
+
+    const dragShield = document.getElementById("drag-shield");
+    const studioPill = document.getElementById("studio-pill");
+    const pillBadge = document.getElementById("pill-badge");
+    const pillDot = document.getElementById("pill-dot");
+    const pillBadgeText = document.getElementById("pill-badge-text");
+    const studioPanel = document.getElementById("studio-panel");
+
+    const tabBtnControl = document.getElementById("tab-btn-control");
+    const tabBtnStyle = document.getElementById("tab-btn-style");
+    const tabPaneControl = document.getElementById("tab-pane-control");
+    const tabPaneStyle = document.getElementById("tab-pane-style");
+
+    const stMovieName = document.getElementById("st-movie-name");
+    const swJp = document.getElementById("sw-jp");
+    const swVi = document.getElementById("sw-vi");
+    const btnFuri = document.getElementById("btn-furi-toggle");
+    const btnJpMovie = document.getElementById("btn-jp-movie");
+    const btnJpAi = document.getElementById("btn-jp-ai");
+    const btnPgsOcr = document.getElementById("btn-pgs-ocr");
+    const btnViMovie = document.getElementById("btn-vi-movie");
+    const btnViAi = document.getElementById("btn-vi-ai");
+
+    const rangeJpSize = document.getElementById("range-jp-size");
+    const valJpSize = document.getElementById("val-jp-size");
+    const rangeViSize = document.getElementById("range-vi-size");
+    const valViSize = document.getElementById("val-vi-size");
+
+    const stJobLabel = document.getElementById("st-job-label");
+    const stJobBar = document.getElementById("st-job-bar");
+    const btnFullJob = document.getElementById("btn-full-job");
+
+    const pgsPosRow = document.getElementById("pgs-pos-row");
+    const rangePgsPos = document.getElementById("range-pgs-pos");
+    const valPgsPos = document.getElementById("val-pgs-pos");
+
+    // Style Studio DOM refs
+    const scopeJpBtn = document.getElementById("scope-jp");
+    const scopeViBtn = document.getElementById("scope-vi");
+    const scopeBothBtn = document.getElementById("scope-both");
+    const previewJp = document.getElementById("preview-jp");
+    const previewVi = document.getElementById("preview-vi");
+
+    const selFontFamily = document.getElementById("sel-font-family");
+    const rangeTextOpacity = document.getElementById("range-text-opacity");
+    const valTextOpacity = document.getElementById("val-text-opacity");
+    const rangeLetterSpacing = document.getElementById("range-letter-spacing");
+    const valLetterSpacing = document.getElementById("val-letter-spacing");
+
+    const pickTextColor = document.getElementById("pick-text-color");
+    const hexTextColor = document.getElementById("hex-text-color");
+    const furiColorBlock = document.getElementById("furi-color-block");
+    const pickFuriColor = document.getElementById("pick-furi-color");
+    const hexFuriColor = document.getElementById("hex-furi-color");
+
+    const rangeStrokeWidth = document.getElementById("range-stroke-width");
+    const valStrokeWidth = document.getElementById("val-stroke-width");
+    const pickStrokeColor = document.getElementById("pick-stroke-color");
+    const hexStrokeColor = document.getElementById("hex-stroke-color");
+
+    const boxDetailControls = document.getElementById("box-detail-controls");
+    const rangeBgOpacity = document.getElementById("range-bg-opacity");
+    const valBgOpacity = document.getElementById("val-bg-opacity");
+    const pickBgColor = document.getElementById("pick-bg-color");
+    const hexBgColor = document.getElementById("hex-bg-color");
+    const rangeBoxRadius = document.getElementById("range-box-radius");
+    const valBoxRadius = document.getElementById("val-box-radius");
+    const rangeBoxPad = document.getElementById("range-box-pad");
+    const valBoxPad = document.getElementById("val-box-pad");
+
+    const swBoxBorder = document.getElementById("sw-box-border");
+    const boxBorderDetails = document.getElementById("box-border-details");
+    const rangeBorderWidth = document.getElementById("range-border-width");
+    const valBorderWidth = document.getElementById("val-border-width");
+    const rangeBorderOpacity = document.getElementById("range-border-opacity");
+    const valBorderOpacity = document.getElementById("val-border-opacity");
+    const pickBorderColor = document.getElementById("pick-border-color");
+    const hexBorderColor = document.getElementById("hex-border-color");
+
+    const subBoxJp = document.getElementById("sub-box-jp");
+    const subBoxVi = document.getElementById("sub-box-vi");
+
+    const popup = document.getElementById("popup");
+    const pWord = document.getElementById("p-word");
+    const pSurface = document.getElementById("p-surface");
+    const pRead = document.getElementById("p-read");
+    const pMean = document.getElementById("p-mean");
+    const pStatus = document.getElementById("p-status");
+    const btnSave = document.getElementById("btn-save-word");
+
+    const segmenter = new Intl.Segmenter("ja-JP", { granularity: "word" });
+    const cache = new Map();
+    const savedWords = new Set();
+
+    let studioState = {
+      jpEnabled: true,
+      jpSource: "movie",
+      viEnabled: true,
+      viSource: "movie",
+      furiganaEnabled: true,
+      fullJob: { running: false, percent: 0 },
+      pgsPos: 100,
+    };
+
+    let activePanelTab = "control"; // "control" | "style"
+    let styleScope = "jp"; // "jp" | "vi" | "both"
+    let isPanelOpen = false;
+    let isHoveringControls = false;
+    let hidePillTimer = null;
+
+    let activeSurface = null;
+    let activeResult = null;
+    let activeSpan = null;
+    let pinned = false;
+    let isHoveringPopup = false;
+    let isPausedByHover = false;
+    let lookupTimeoutId = null;
+    let closeTimerId = null;
+
+    let dragState = null;
+    let suppressClickUntil = 0;
+
+    function sendMsg(name, payload = {}) {
+      if (window.iina && typeof window.iina.postMessage === "function") {
+        window.iina.postMessage(name, payload);
+      }
+    }
+
+    function getEditedStyle() {
+      return styleScope === "vi" ? prefs.viStyle : prefs.jpStyle;
+    }
+
+    function updateStyleProp(patch) {
+      if (styleScope === "jp" || styleScope === "both") {
+        prefs.jpStyle = sanitizeStyle({ ...prefs.jpStyle, ...patch }, DEFAULT_JP_STYLE);
+      }
+      if (styleScope === "vi" || styleScope === "both") {
+        prefs.viStyle = sanitizeStyle({ ...prefs.viStyle, ...patch }, DEFAULT_VI_STYLE);
+      }
+      savePrefs();
+      applyPrefsToDom();
+      syncStyleControlsFromPrefs();
+    }
+
+    function markActiveSwatch(containerId, colorHex) {
+      const target = normalizeHex(colorHex, "");
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      container.querySelectorAll(".swatch").forEach((btn) => {
+        btn.classList.toggle("active", (btn.dataset.color || "").toLowerCase() === target);
+      });
+    }
+
+    function syncStyleControlsFromPrefs() {
+      const st = getEditedStyle();
+      scopeJpBtn.classList.toggle("active", styleScope === "jp");
+      scopeViBtn.classList.toggle("active", styleScope === "vi");
+      scopeBothBtn.classList.toggle("active", styleScope === "both");
+      furiColorBlock.style.display = styleScope === "vi" ? "none" : "flex";
+
+      selFontFamily.value = st.fontFamily;
+      [400, 500, 600, 700].forEach((w) => {
+        document.getElementById(`wt-${w}`).classList.toggle("active", st.fontWeight === w);
+      });
+
+      rangeTextOpacity.value = String(st.textOpacity);
+      valTextOpacity.textContent = `${st.textOpacity}%`;
+      rangeLetterSpacing.value = String(st.letterSpacing);
+      valLetterSpacing.textContent = `${st.letterSpacing}px`;
+
+      pickTextColor.value = st.textColor;
+      hexTextColor.textContent = st.textColor;
+      markActiveSwatch("swatches-text-color", st.textColor);
+
+      pickFuriColor.value = st.furiColor;
+      hexFuriColor.textContent = st.furiColor;
+      markActiveSwatch("swatches-furi-color", st.furiColor);
+
+      rangeStrokeWidth.value = String(st.strokeWidth);
+      valStrokeWidth.textContent = `${Number(st.strokeWidth).toFixed(1)}px`;
+      pickStrokeColor.value = st.strokeColor;
+      hexStrokeColor.textContent = st.strokeColor;
+      markActiveSwatch("swatches-stroke-color", st.strokeColor);
+
+      [0, 1, 2].forEach((lv) => {
+        document.getElementById(`sh-${lv}`).classList.toggle("active", st.shadowLevel === lv);
+      });
+
+      ["none", "dark", "glass", "pill"].forEach((bs) => {
+        document.getElementById(`box-${bs}`).classList.toggle("active", st.boxStyle === bs);
+      });
+      boxDetailControls.style.display = st.boxStyle === "none" ? "none" : "flex";
+
+      rangeBgOpacity.value = String(st.bgOpacity);
+      valBgOpacity.textContent = `${st.bgOpacity}%`;
+      pickBgColor.value = st.bgColor;
+      hexBgColor.textContent = st.bgColor;
+      markActiveSwatch("swatches-bg-color", st.bgColor);
+
+      rangeBoxRadius.value = String(st.boxRadius);
+      valBoxRadius.textContent = st.boxStyle === "pill" ? "Tròn" : `${st.boxRadius}px`;
+      rangeBoxRadius.disabled = st.boxStyle === "pill";
+
+      rangeBoxPad.value = String(st.boxPad);
+      valBoxPad.textContent = `${st.boxPad}px`;
+
+      swBoxBorder.classList.toggle("on", Boolean(st.boxBorder));
+      boxBorderDetails.style.display = st.boxBorder ? "flex" : "none";
+      rangeBorderWidth.value = String(st.boxBorderWidth);
+      valBorderWidth.textContent = `${st.boxBorderWidth}px`;
+      rangeBorderOpacity.value = String(st.boxBorderOpacity);
+      valBorderOpacity.textContent = `${st.boxBorderOpacity}%`;
+      pickBorderColor.value = st.boxBorderColor;
+      hexBorderColor.textContent = st.boxBorderColor;
+      markActiveSwatch("swatches-border-color", st.boxBorderColor);
+
+      // Live mini preview updates
+      applyStyleToPill(previewJp, prefs.jpStyle, true, 16, true);
+      applyStyleToPill(previewVi, prefs.viStyle, false, 12.5, true);
+    }
+
+    function applyPrefsToDom() {
+      subBoxJp.style.left = `${prefs.jpPos.xPct}%`;
+      subBoxJp.style.top = `${prefs.jpPos.yPct}%`;
+      subBoxVi.style.left = `${prefs.viPos.xPct}%`;
+      subBoxVi.style.top = `${prefs.viPos.yPct}%`;
+
+      const pillJp = subBoxJp.querySelector(".sub-pill");
+      if (pillJp) applyStyleToPill(pillJp, prefs.jpStyle, true, prefs.jpSize, false);
+      const pillVi = subBoxVi.querySelector(".sub-pill");
+      if (pillVi) applyStyleToPill(pillVi, prefs.viStyle, false, prefs.viSize, false);
+
+      rangeJpSize.value = String(prefs.jpSize);
+      valJpSize.textContent = `${prefs.jpSize}px`;
+      rangeViSize.value = String(prefs.viSize);
+      valViSize.textContent = `${prefs.viSize}px`;
+
+      applyStyleToPill(previewJp, prefs.jpStyle, true, 16, true);
+      applyStyleToPill(previewVi, prefs.viStyle, false, 12.5, true);
+    }
+
+    function setSize(which, val) {
+      if (which === "jp") prefs.jpSize = clamp(Math.round(val), 16, 64, DEFAULT_PREFS.jpSize);
+      else prefs.viSize = clamp(Math.round(val), 14, 52, DEFAULT_PREFS.viSize);
+      savePrefs();
+      applyPrefsToDom();
+    }
+
+    function setActiveTab(tab) {
+      activePanelTab = tab === "style" ? "style" : "control";
+      tabBtnControl.classList.toggle("active", activePanelTab === "control");
+      tabBtnStyle.classList.toggle("active", activePanelTab === "style");
+      tabPaneControl.classList.toggle("active", activePanelTab === "control");
+      tabPaneStyle.classList.toggle("active", activePanelTab === "style");
+      if (activePanelTab === "style") syncStyleControlsFromPrefs();
+    }
+
+    tabBtnControl.addEventListener("click", (e) => { e.stopPropagation(); setActiveTab("control"); });
+    tabBtnStyle.addEventListener("click", (e) => { e.stopPropagation(); setActiveTab("style"); });
+
+    function revealPill(delayMs = 1900) {
+      studioPill.classList.add("visible");
+      if (hidePillTimer) clearTimeout(hidePillTimer);
+      hidePillTimer = setTimeout(() => {
+        if (!isHoveringControls && !isPanelOpen) {
+          studioPill.classList.remove("visible");
+        }
+      }, delayMs);
+    }
+
+    function setPanelOpen(open) {
+      isPanelOpen = Boolean(open);
+      studioPanel.classList.toggle("open", isPanelOpen);
+      studioPill.classList.toggle("open", isPanelOpen);
+      if (isPanelOpen) {
+        if (hidePillTimer) clearTimeout(hidePillTimer);
+        studioPill.classList.add("visible");
+        if (activePanelTab === "style") syncStyleControlsFromPrefs();
+      } else {
+        revealPill(1400);
+      }
+    }
+
+    studioPill.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setPanelOpen(!isPanelOpen);
+    });
+    document.getElementById("btn-panel-close").addEventListener("click", (e) => {
+      e.stopPropagation();
+      setPanelOpen(false);
+    });
+
+    [studioPill, studioPanel].forEach((el) => {
+      el.addEventListener("mouseenter", () => {
+        isHoveringControls = true;
+        if (hidePillTimer) clearTimeout(hidePillTimer);
+        studioPill.classList.add("visible");
+      });
+      el.addEventListener("mouseleave", () => {
+        isHoveringControls = false;
+        if (!isPanelOpen) revealPill(1100);
+      });
+    });
+
+    // Style Studio Events
+    scopeJpBtn.addEventListener("click", (e) => { e.stopPropagation(); styleScope = "jp"; syncStyleControlsFromPrefs(); });
+    scopeViBtn.addEventListener("click", (e) => { e.stopPropagation(); styleScope = "vi"; syncStyleControlsFromPrefs(); });
+    scopeBothBtn.addEventListener("click", (e) => { e.stopPropagation(); styleScope = "both"; syncStyleControlsFromPrefs(); });
+
+    selFontFamily.addEventListener("change", () => updateStyleProp({ fontFamily: selFontFamily.value }));
+    [400, 500, 600, 700].forEach((w) => {
+      document.getElementById(`wt-${w}`).addEventListener("click", (e) => {
+        e.stopPropagation();
+        updateStyleProp({ fontWeight: w });
+      });
+    });
+
+    rangeTextOpacity.addEventListener("input", () => updateStyleProp({ textOpacity: Number(rangeTextOpacity.value) }));
+    rangeLetterSpacing.addEventListener("input", () => updateStyleProp({ letterSpacing: Number(rangeLetterSpacing.value) }));
+
+    function bindSwatchGroup(containerId, pickerEl, propName) {
+      const container = document.getElementById(containerId);
+      container.querySelectorAll(".swatch").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          updateStyleProp({ [propName]: btn.dataset.color });
+        });
+      });
+      pickerEl.addEventListener("input", () => updateStyleProp({ [propName]: pickerEl.value }));
+    }
+
+    bindSwatchGroup("swatches-text-color", pickTextColor, "textColor");
+    bindSwatchGroup("swatches-furi-color", pickFuriColor, "furiColor");
+    bindSwatchGroup("swatches-stroke-color", pickStrokeColor, "strokeColor");
+    bindSwatchGroup("swatches-bg-color", pickBgColor, "bgColor");
+    bindSwatchGroup("swatches-border-color", pickBorderColor, "boxBorderColor");
+
+    rangeStrokeWidth.addEventListener("input", () => updateStyleProp({ strokeWidth: Number(rangeStrokeWidth.value) }));
+    [0, 1, 2].forEach((lv) => {
+      document.getElementById(`sh-${lv}`).addEventListener("click", (e) => {
+        e.stopPropagation();
+        updateStyleProp({ shadowLevel: lv });
+      });
+    });
+
+    ["none", "dark", "glass", "pill"].forEach((bs) => {
+      document.getElementById(`box-${bs}`).addEventListener("click", (e) => {
+        e.stopPropagation();
+        updateStyleProp({ boxStyle: bs });
+      });
+    });
+    rangeBgOpacity.addEventListener("input", () => updateStyleProp({ bgOpacity: Number(rangeBgOpacity.value) }));
+    rangeBoxRadius.addEventListener("input", () => updateStyleProp({ boxRadius: Number(rangeBoxRadius.value) }));
+    rangeBoxPad.addEventListener("input", () => updateStyleProp({ boxPad: Number(rangeBoxPad.value) }));
+
+    swBoxBorder.addEventListener("click", (e) => {
+      e.stopPropagation();
+      updateStyleProp({ boxBorder: !getEditedStyle().boxBorder });
+    });
+    rangeBorderWidth.addEventListener("input", () => updateStyleProp({ boxBorderWidth: Number(rangeBorderWidth.value) }));
+    rangeBorderOpacity.addEventListener("input", () => updateStyleProp({ boxBorderOpacity: Number(rangeBorderOpacity.value) }));
+
+    // One-tap Cinema Presets
+    const STYLE_PRESETS = {
+      cinema: {
+        jp: { fontFamily: "hiragino", fontWeight: 600, letterSpacing: 0.2, textColor: "#ffffff", textOpacity: 100, furiColor: "#fef08a", strokeWidth: 2.2, strokeColor: "#000000", shadowLevel: 2, boxStyle: "none", bgOpacity: 0, boxBorder: false },
+        vi: { fontFamily: "hiragino", fontWeight: 600, letterSpacing: 0, textColor: "#fde047", textOpacity: 100, strokeWidth: 2.0, strokeColor: "#000000", shadowLevel: 2, boxStyle: "none", bgOpacity: 0, boxBorder: false },
+      },
+      glass: {
+        jp: { fontFamily: "maru", fontWeight: 500, letterSpacing: 0.2, textColor: "#ffffff", textOpacity: 100, furiColor: "#f9a8d4", strokeWidth: 0.8, strokeColor: "#000000", shadowLevel: 1, boxStyle: "glass", bgColor: "#141016", bgOpacity: 62, boxRadius: 16, boxPad: 10, boxBorder: true, boxBorderWidth: 1, boxBorderColor: "#f9a8d4", boxBorderOpacity: 42 },
+        vi: { fontFamily: "maru", fontWeight: 500, letterSpacing: 0, textColor: "#ffe4f1", textOpacity: 98, strokeWidth: 0.6, strokeColor: "#000000", shadowLevel: 1, boxStyle: "glass", bgColor: "#141016", bgOpacity: 56, boxRadius: 16, boxPad: 8, boxBorder: true, boxBorderWidth: 1, boxBorderColor: "#f9a8d4", boxBorderOpacity: 36 },
+      },
+      minimal: {
+        jp: { fontFamily: "system", fontWeight: 500, letterSpacing: 0, textColor: "#ffffff", textOpacity: 96, furiColor: "#cbd5e1", strokeWidth: 0, strokeColor: "#000000", shadowLevel: 0, boxStyle: "dark", bgColor: "#0f1115", bgOpacity: 74, boxRadius: 10, boxPad: 8, boxBorder: false },
+        vi: { fontFamily: "system", fontWeight: 400, letterSpacing: 0, textColor: "#f1f5f9", textOpacity: 92, strokeWidth: 0, strokeColor: "#000000", shadowLevel: 0, boxStyle: "dark", bgColor: "#0f1115", bgOpacity: 68, boxRadius: 10, boxPad: 6, boxBorder: false },
+      },
+      jpfilm: {
+        jp: { fontFamily: "mincho", fontWeight: 600, letterSpacing: 0.8, textColor: "#fef3c7", textOpacity: 100, furiColor: "#fef08a", strokeWidth: 1.6, strokeColor: "#000000", shadowLevel: 2, boxStyle: "none", bgOpacity: 0, boxBorder: false },
+        vi: { fontFamily: "mincho", fontWeight: 500, letterSpacing: 0.3, textColor: "#ffffff", textOpacity: 96, strokeWidth: 1.4, strokeColor: "#000000", shadowLevel: 2, boxStyle: "none", bgOpacity: 0, boxBorder: false },
+      },
+    };
+
+    function applyPreset(name) {
+      const pr = STYLE_PRESETS[name];
+      if (!pr) return;
+      if (styleScope === "jp" || styleScope === "both") {
+        prefs.jpStyle = sanitizeStyle({ ...prefs.jpStyle, ...pr.jp }, DEFAULT_JP_STYLE);
+      }
+      if (styleScope === "vi" || styleScope === "both") {
+        prefs.viStyle = sanitizeStyle({ ...prefs.viStyle, ...pr.vi }, DEFAULT_VI_STYLE);
+      }
+      savePrefs();
+      applyPrefsToDom();
+      syncStyleControlsFromPrefs();
+    }
+
+    document.getElementById("preset-cinema").addEventListener("click", (e) => { e.stopPropagation(); applyPreset("cinema"); });
+    document.getElementById("preset-glass").addEventListener("click", (e) => { e.stopPropagation(); applyPreset("glass"); });
+    document.getElementById("preset-minimal").addEventListener("click", (e) => { e.stopPropagation(); applyPreset("minimal"); });
+    document.getElementById("preset-jpfilm").addEventListener("click", (e) => { e.stopPropagation(); applyPreset("jpfilm"); });
+
+    document.getElementById("btn-style-reset").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (styleScope === "jp" || styleScope === "both") prefs.jpStyle = JSON.parse(JSON.stringify(DEFAULT_JP_STYLE));
+      if (styleScope === "vi" || styleScope === "both") prefs.viStyle = JSON.parse(JSON.stringify(DEFAULT_VI_STYLE));
+      savePrefs();
+      applyPrefsToDom();
+      syncStyleControlsFromPrefs();
+    });
+
+    if (window.iina && typeof window.iina.onMessage === "function") {
+      window.iina.onMessage("mouse-active", () => revealPill(1900));
+      window.iina.onMessage("mouse-leave", () => {
+        if (!isHoveringControls && !isPanelOpen) {
+          if (hidePillTimer) clearTimeout(hidePillTimer);
+          studioPill.classList.remove("visible");
+        }
+      });
+    }
+
+    // Studio Config Events
+    swJp.addEventListener("click", (e) => {
+      e.stopPropagation();
+      sendMsg("set-studio-config", { jpEnabled: !studioState.jpEnabled });
+    });
+    swVi.addEventListener("click", (e) => {
+      e.stopPropagation();
+      sendMsg("set-studio-config", { viEnabled: !studioState.viEnabled });
+    });
+    btnFuri.addEventListener("click", (e) => {
+      e.stopPropagation();
+      sendMsg("set-studio-config", { furiganaEnabled: !studioState.furiganaEnabled });
+    });
+    btnJpMovie.addEventListener("click", (e) => {
+      e.stopPropagation();
+      sendMsg("set-studio-config", { jpEnabled: true, jpSource: "movie" });
+    });
+    btnJpAi.addEventListener("click", (e) => {
+      e.stopPropagation();
+      sendMsg("set-studio-config", { jpEnabled: true, jpSource: "ai" });
+    });
+    btnPgsOcr.addEventListener("click", (e) => {
+      e.stopPropagation();
+      sendMsg("start-pgs-ocr", {});
+    });
+    btnViMovie.addEventListener("click", (e) => {
+      e.stopPropagation();
+      sendMsg("set-studio-config", { viEnabled: true, viSource: "movie" });
+    });
+    btnViAi.addEventListener("click", (e) => {
+      e.stopPropagation();
+      sendMsg("set-studio-config", { viEnabled: true, viSource: "ai" });
+    });
+
+    btnFullJob.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const running = Boolean(studioState.fullJob?.running);
+      sendMsg("toggle-full-job", { start: !running });
+    });
+
+    // Size & Layout Controls
+    rangeJpSize.addEventListener("input", () => setSize("jp", Number(rangeJpSize.value)));
+    rangeViSize.addEventListener("input", () => setSize("vi", Number(rangeViSize.value)));
+    document.getElementById("btn-jp-minus").addEventListener("click", (e) => { e.stopPropagation(); setSize("jp", prefs.jpSize - 2); });
+    document.getElementById("btn-jp-plus").addEventListener("click", (e) => { e.stopPropagation(); setSize("jp", prefs.jpSize + 2); });
+    document.getElementById("btn-vi-minus").addEventListener("click", (e) => { e.stopPropagation(); setSize("vi", prefs.viSize - 2); });
+    document.getElementById("btn-vi-plus").addEventListener("click", (e) => { e.stopPropagation(); setSize("vi", prefs.viSize + 2); });
+
+    document.getElementById("btn-layout-vi-top").addEventListener("click", (e) => {
+      e.stopPropagation();
+      prefs.viPos = { xPct: 50, yPct: 74 };
+      prefs.jpPos = { xPct: 50, yPct: 87 };
+      savePrefs();
+      applyPrefsToDom();
+    });
+    document.getElementById("btn-layout-jp-top").addEventListener("click", (e) => {
+      e.stopPropagation();
+      prefs.jpPos = { xPct: 50, yPct: 74 };
+      prefs.viPos = { xPct: 50, yPct: 88 };
+      savePrefs();
+      applyPrefsToDom();
+    });
+    document.getElementById("btn-layout-reset").addEventListener("click", (e) => {
+      e.stopPropagation();
+      prefs.jpSize = DEFAULT_PREFS.jpSize;
+      prefs.viSize = DEFAULT_PREFS.viSize;
+      prefs.jpPos = JSON.parse(JSON.stringify(DEFAULT_PREFS.jpPos));
+      prefs.viPos = JSON.parse(JSON.stringify(DEFAULT_PREFS.viPos));
+      savePrefs();
+      applyPrefsToDom();
+      sendMsg("set-pgs-pos", { pos: 100 });
+    });
+
+    function setPgsPos(val) {
+      const clamped = Math.min(150, Math.max(0, Math.round(val)));
+      studioState.pgsPos = clamped;
+      rangePgsPos.value = String(clamped);
+      valPgsPos.textContent = `${clamped}%`;
+      sendMsg("set-pgs-pos", { pos: clamped });
+    }
+    rangePgsPos.addEventListener("input", () => setPgsPos(Number(rangePgsPos.value)));
+    document.getElementById("btn-pgs-minus").addEventListener("click", (e) => { e.stopPropagation(); setPgsPos((studioState.pgsPos || 100) - 5); });
+    document.getElementById("btn-pgs-plus").addEventListener("click", (e) => { e.stopPropagation(); setPgsPos((studioState.pgsPos || 100) + 5); });
+
+    if (window.iina && typeof window.iina.onMessage === "function") {
+      window.iina.onMessage("studio-state", (data) => {
+        const st = typeof data === "string" ? JSON.parse(data) : (data || {});
+        studioState = st;
+
+        stMovieName.textContent = st.movieName || "Chưa mở phim";
+        swJp.classList.toggle("on", Boolean(st.jpEnabled));
+        swVi.classList.toggle("on", Boolean(st.viEnabled));
+        btnFuri.classList.toggle("on", Boolean(st.furiganaEnabled));
+
+        btnJpMovie.classList.toggle("active", st.jpSource !== "ai");
+        btnJpAi.classList.toggle("active", st.jpSource === "ai");
+        btnViMovie.classList.toggle("active", st.viSource !== "ai");
+        btnViAi.classList.toggle("active", st.viSource === "ai");
+
+        btnPgsOcr.classList.toggle("visible", Boolean(st.hasBitmapSub || st.pgsOcrRunning));
+        btnPgsOcr.textContent = st.pgsOcrRunning ? "🔍 Đang đọc..." : "🔍 Đọc PGS";
+
+        const showPgsSlider = Boolean(st.hasBitmapSub && st.jpSource === "movie");
+        pgsPosRow.style.display = showPgsSlider ? "flex" : "none";
+        if (typeof st.pgsPos === "number") {
+          rangePgsPos.value = String(st.pgsPos);
+          valPgsPos.textContent = `${st.pgsPos}%`;
+        }
+
+        const job = st.fullJob || {};
+        const running = Boolean(job.running);
+        const pct = running ? Number(job.percent || 0) : (job.finished ? 100 : (st.totalChunks > 0 ? Math.min(80, Math.round((st.doneChunks / st.totalChunks) * 80)) : 0));
+        stJobBar.style.width = `${pct}%`;
+
+        if (running) {
+          if (job.stage === "translate" && job.totalBatches > 0) {
+            stJobLabel.textContent = `Bước 2/2 • Dịch & sửa câu ${job.translatedBatches}/${job.totalBatches} (${pct}%)`;
+          } else if (job.totalChunks > 0) {
+            stJobLabel.textContent = `Bước 1/2 • Nghe ${job.doneChunks}/${job.totalChunks} (${pct}%)`;
+          } else {
+            stJobLabel.textContent = "Đang khởi động...";
+          }
+          btnFullJob.classList.add("running");
+          btnFullJob.textContent = "⏹ Tạm dừng dịch cả phim";
+        } else if (job.finished) {
+          stJobLabel.textContent = `✓ Đã xong 100% (${st.segmentsCount || 0} câu)`;
+          btnFullJob.classList.remove("running");
+          btnFullJob.textContent = "✨ Kiểm tra & dịch lại phần thiếu";
+        } else if (st.doneChunks > 0 && st.totalChunks > 0) {
+          stJobLabel.textContent = `Đã nghe ${st.doneChunks}/${st.totalChunks} đoạn (${st.segmentsCount || 0} câu)`;
+          btnFullJob.classList.remove("running");
+          btnFullJob.textContent = "▶ Tiếp tục nghe & dịch cả phim";
+        } else {
+          stJobLabel.textContent = "Tự động lưu .ja & .vi.sakura.srt";
+          btnFullJob.classList.remove("running");
+          btnFullJob.textContent = "✨ Nghe & Dịch chuẩn cả phim";
+        }
+
+        if (st.pillStatus) {
+          pillBadge.classList.add("visible");
+          pillBadgeText.textContent = st.pillStatus;
+          pillDot.style.display = st.busy ? "inline-block" : "none";
+        } else {
+          pillBadge.classList.remove("visible");
+        }
+      });
+    }
+
+    // Free Drag & Drop Logic
+    function startSubDrag(which, boxEl, e) {
+      if (e.button !== 0) return;
+      const rect = boxEl.getBoundingClientRect();
+      dragState = {
+        which,
+        boxEl,
+        startMouseX: e.clientX,
+        startMouseY: e.clientY,
+        offsetX: e.clientX - (rect.left + rect.width / 2),
+        offsetY: e.clientY - (rect.top + rect.height / 2),
+        moved: false,
+      };
+      dragShield.style.display = "block";
+    }
+
+    function onDragMove(e) {
+      if (!dragState) return;
+      if (!dragState.moved) {
+        if (Math.hypot(e.clientX - dragState.startMouseX, e.clientY - dragState.startMouseY) < 5) return;
+        dragState.moved = true;
+        dragState.boxEl.classList.add("dragging");
+        closePopup();
+      }
+      const w = Math.max(window.innerWidth, 1);
+      const h = Math.max(window.innerHeight, 1);
+      const nx = Math.min(w - 24, Math.max(24, e.clientX - dragState.offsetX));
+      const ny = Math.min(h - 20, Math.max(24, e.clientY - dragState.offsetY));
+      const xPct = Math.round((nx / w) * 1000) / 10;
+      const yPct = Math.round((ny / h) * 1000) / 10;
+      if (dragState.which === "jp") prefs.jpPos = { xPct, yPct };
+      else prefs.viPos = { xPct, yPct };
+      dragState.boxEl.style.left = `${xPct}%`;
+      dragState.boxEl.style.top = `${yPct}%`;
+    }
+
+    function endSubDrag() {
+      if (!dragState) return;
+      const wasMoved = dragState.moved;
+      dragState.boxEl.classList.remove("dragging");
+      dragShield.style.display = "none";
+      dragState = null;
+      if (wasMoved) {
+        suppressClickUntil = Date.now() + 260;
+        savePrefs();
+      }
+    }
+
+    dragShield.addEventListener("mousemove", onDragMove);
+    dragShield.addEventListener("mouseup", endSubDrag);
+    window.addEventListener("mousemove", onDragMove);
+    window.addEventListener("mouseup", endSubDrag);
+
+    // Subtitle Rendering
+    function appendTokenContent(container, parts, showFuri) {
+      for (const part of parts) {
+        if (showFuri && part.r) {
+          const ruby = document.createElement("ruby");
+          ruby.setAttribute("data-clickable", "");
+          const rb = document.createElement("span");
+          rb.textContent = part.t;
+          rb.setAttribute("data-clickable", "");
+          const rt = document.createElement("rt");
+          rt.textContent = part.r;
+          rt.setAttribute("data-clickable", "");
+          ruby.appendChild(rb);
+          ruby.appendChild(rt);
+          container.appendChild(ruby);
+        } else {
+          const txt = document.createElement("span");
+          txt.textContent = part.t;
+          txt.setAttribute("data-clickable", "");
+          container.appendChild(txt);
+        }
+      }
+    }
+
+    function renderJpBox(data) {
+      subBoxJp.innerHTML = "";
+      const text = (data && data.text) ? String(data.text).trim() : "";
+      const tokens = (data && Array.isArray(data.tokens)) ? data.tokens : [];
+      const showFuri = data && data.showFurigana !== undefined ? Boolean(data.showFurigana) : true;
+      if (!text && !tokens.length) {
+        subBoxJp.classList.remove("has-content");
+        return false;
+      }
+      subBoxJp.classList.add("has-content");
+
+      const pill = document.createElement("div");
+      pill.className = `sub-pill style-jp${showFuri ? "" : " no-furi"}`;
+      applyStyleToPill(pill, prefs.jpStyle, true, prefs.jpSize, false);
+      pill.setAttribute("data-clickable", "");
+
+      const grip = document.createElement("span");
+      grip.className = "drag-grip";
+      grip.textContent = "⋮⋮";
+      grip.title = "Kéo tự do phụ đề Tiếng Nhật";
+      grip.setAttribute("data-clickable", "");
+      pill.appendChild(grip);
+
+      const content = document.createElement("div");
+      content.className = "sub-content";
+      content.setAttribute("data-clickable", "");
+
+      const items = tokens.length > 0
+        ? tokens
+        : Array.from(segmenter.segment(text)).map((seg) => ({
+            surface: seg.segment, reading: "", word: seg.isWordLike, parts: [{ t: seg.segment }],
+          }));
+
+      for (const tok of items) {
+        if (tok.surface === "\n") {
+          content.appendChild(document.createElement("br"));
+          continue;
+        }
+        if (tok.surface && tok.surface.includes("\n")) {
+          tok.surface.split("\n").forEach((piece, idx) => {
+            if (idx > 0) content.appendChild(document.createElement("br"));
+            if (piece) {
+              const s = document.createElement("span");
+              s.textContent = piece;
+              s.setAttribute("data-clickable", "");
+              content.appendChild(s);
+            }
+          });
+          continue;
+        }
+
+        const span = document.createElement("span");
+        span.setAttribute("data-clickable", "");
+        appendTokenContent(span, tok.parts || [{ t: tok.surface }], showFuri);
+
+        if (tok.word) {
+          span.className = "word-token";
+          const surface = tok.surface;
+          const reading = tok.reading || "";
+          span.addEventListener("mouseenter", () => {
+            if (dragState) return;
+            cancelCloseTimer();
+            if (!pinned) showLookup(surface, reading, span);
+          });
+          span.addEventListener("mouseleave", () => {
+            if (!pinned) scheduleClose(380);
+          });
+          span.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (Date.now() < suppressClickUntil) return;
+            cancelCloseTimer();
+            if (pinned && activeSurface === surface) closePopup();
+            else { pinned = true; showLookup(surface, reading, span); }
+          });
+        }
+        content.appendChild(span);
+      }
+
+      pill.appendChild(content);
+      pill.addEventListener("mousedown", (e) => {
+        e.stopPropagation();
+        startSubDrag("jp", subBoxJp, e);
+      });
+      subBoxJp.appendChild(pill);
+      return true;
+    }
+
+    function renderViBox(data) {
+      subBoxVi.innerHTML = "";
+      const text = (data && data.text) ? String(data.text).trim() : "";
+      if (!text) {
+        subBoxVi.classList.remove("has-content");
+        return false;
+      }
+      subBoxVi.classList.add("has-content");
+
+      const pill = document.createElement("div");
+      pill.className = "sub-pill style-vi";
+      applyStyleToPill(pill, prefs.viStyle, false, prefs.viSize, false);
+      pill.setAttribute("data-clickable", "");
+
+      const grip = document.createElement("span");
+      grip.className = "drag-grip";
+      grip.textContent = "⋮⋮";
+      grip.title = "Kéo tự do phụ đề Tiếng Việt";
+      grip.setAttribute("data-clickable", "");
+      pill.appendChild(grip);
+
+      const content = document.createElement("div");
+      content.className = "sub-content";
+      content.setAttribute("data-clickable", "");
+      text.split("\n").forEach((ln, idx) => {
+        if (idx > 0) content.appendChild(document.createElement("br"));
+        const s = document.createElement("span");
+        s.textContent = ln;
+        s.setAttribute("data-clickable", "");
+        content.appendChild(s);
+      });
+
+      pill.appendChild(content);
+      pill.addEventListener("mousedown", (e) => {
+        e.stopPropagation();
+        startSubDrag("vi", subBoxVi, e);
+      });
+      subBoxVi.appendChild(pill);
+      return true;
+    }
+
+    if (window.iina && typeof window.iina.onMessage === "function") {
+      window.iina.onMessage("sub-update", (data) => {
+        const payload = typeof data === "string" ? JSON.parse(data) : (data || {});
+        const hasJp = renderJpBox(payload.jp || {});
+        renderViBox(payload.vi || {});
+        if (!hasJp) closePopup();
+      });
+    }
+
+    // Dictionary Popup Logic
+    function cancelCloseTimer() {
+      if (closeTimerId) { clearTimeout(closeTimerId); closeTimerId = null; }
+    }
+    function scheduleClose(delayMs = 360) {
+      cancelCloseTimer();
+      closeTimerId = setTimeout(() => {
+        if (!pinned && !isHoveringPopup) closePopup();
+      }, delayMs);
+    }
+    function updateSaveButtonState(dictWord) {
+      pStatus.style.display = "none";
+      if (!dictWord) {
+        btnSave.textContent = "＋";
+        btnSave.classList.remove("saved");
+        btnSave.disabled = true;
+        return;
+      }
+      if (savedWords.has(dictWord)) {
+        btnSave.textContent = "✓";
+        btnSave.classList.add("saved");
+        btnSave.disabled = false;
+      } else {
+        btnSave.textContent = "＋";
+        btnSave.classList.remove("saved");
+        btnSave.disabled = false;
+      }
+    }
+
+    popup.addEventListener("mouseenter", () => { isHoveringPopup = true; cancelCloseTimer(); });
+    popup.addEventListener("mouseleave", () => { isHoveringPopup = false; if (!pinned) scheduleClose(200); });
+    btnSave.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!activeResult || !activeResult.word) return;
+      btnSave.textContent = "...";
+      btnSave.disabled = true;
+      pStatus.style.display = "none";
+      sendMsg("save-word", activeResult);
+    });
+
+    if (window.iina && typeof window.iina.onMessage === "function") {
+      window.iina.onMessage("lookup-result", (data) => {
+        const payload = typeof data === "string" ? JSON.parse(data) : (data || {});
+        const surface = payload.surface || payload.word;
+        if (!surface) return;
+        if (payload.meaning && payload.meaning !== "Không tìm thấy nghĩa" && payload.meaning !== "Lỗi tra cứu từ điển") {
+          cache.set(surface, payload);
+        }
+        if (activeSurface !== surface) return;
+        if (lookupTimeoutId) { clearTimeout(lookupTimeoutId); lookupTimeoutId = null; }
+        applyResultToPopup(payload);
+      });
+
+      window.iina.onMessage("save-result", (data) => {
+        const payload = typeof data === "string" ? JSON.parse(data) : (data || {});
+        if (payload.ok && payload.word) savedWords.add(payload.word);
+        if (!activeResult || activeResult.word !== payload.word) return;
+        updateSaveButtonState(payload.word);
+        pStatus.textContent = payload.ok ? "🌸 Đã lưu vào Sakura Kotoba" : (payload.error || "Không kết nối được Sakura Kotoba");
+        pStatus.style.color = payload.ok ? "#a7f3d0" : "#fda4af";
+        pStatus.style.display = "block";
+      });
+    }
+
+    function applyResultToPopup(res) {
+      activeResult = res;
+      const dictWord = res.word || res.surface;
+      pWord.textContent = dictWord;
+      if (res.surface && dictWord !== res.surface) {
+        pSurface.textContent = `← ${res.surface}`;
+        pSurface.style.display = "inline-block";
+      } else {
+        pSurface.style.display = "none";
+      }
+      pRead.textContent = res.reading || pRead.textContent || "";
+      pMean.textContent = res.meaning || "Không tìm thấy nghĩa";
+      updateSaveButtonState(dictWord);
+      if (activeSpan) positionPopupOverSpan(activeSpan);
+    }
+
+    function positionPopupOverSpan(span) {
+      const rect = span.getBoundingClientRect();
+      const pw = popup.offsetWidth || 300;
+      const ph = popup.offsetHeight || 110;
+      const x = Math.min(Math.max(rect.left + rect.width / 2 - pw / 2, 14), window.innerWidth - pw - 14);
+      let y = rect.top - ph - 10;
+      if (y < 16) y = Math.min(rect.bottom + 10, window.innerHeight - ph - 14);
+      popup.style.left = `${x}px`;
+      popup.style.top = `${y}px`;
+    }
+
+    function showLookup(surface, localReading, span) {
+      if (activeSpan && activeSpan !== span) activeSpan.classList.remove("active");
+      activeSpan = span;
+      if (activeSpan) activeSpan.classList.add("active");
+      activeSurface = surface;
+      if (lookupTimeoutId) { clearTimeout(lookupTimeoutId); lookupTimeoutId = null; }
+      if (!isPausedByHover) {
+        isPausedByHover = true;
+        sendMsg("pause-video", {});
+      }
+      popup.style.display = "block";
+      pStatus.style.display = "none";
+      if (cache.has(surface)) { applyResultToPopup(cache.get(surface)); return; }
+      activeResult = { surface, word: surface, reading: localReading || "", meaning: "" };
+      pWord.textContent = surface;
+      pSurface.style.display = "none";
+      pRead.textContent = localReading || "";
+      pMean.textContent = "Đang tra cứu...";
+      updateSaveButtonState(null);
+      positionPopupOverSpan(span);
+      sendMsg("lookup-word", { word: surface, reading: localReading || "" });
+      lookupTimeoutId = setTimeout(() => {
+        if (activeSurface === surface && pMean.textContent === "Đang tra cứu...") {
+          pMean.textContent = "Hết thời gian tra cứu";
+          updateSaveButtonState(surface);
+        }
+      }, 7500);
+    }
+
+    function closePopup() {
+      cancelCloseTimer();
+      pinned = false;
+      isHoveringPopup = false;
+      activeSurface = null;
+      activeResult = null;
+      if (lookupTimeoutId) { clearTimeout(lookupTimeoutId); lookupTimeoutId = null; }
+      if (activeSpan) { activeSpan.classList.remove("active"); activeSpan = null; }
+      popup.style.display = "none";
+      if (isPausedByHover) {
+        isPausedByHover = false;
+        sendMsg("resume-video", {});
+      }
+    }
+
+    applyPrefsToDom();
+    syncStyleControlsFromPrefs();
+    sendMsg("overlay-ready", {});
+  </script>
+</body>
+</html>

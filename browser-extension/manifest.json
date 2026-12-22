@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Sakura Kotoba — Tra & Lưu Từ Tiếng Nhật (Cloud)",
+  "version": "2.0.0",
+  "description": "Bôi đen từ tiếng Nhật trên mọi trang web để tra nghĩa tiếng Việt nhanh (<100ms) và lưu thẳng lên Cloudflare Cloud của Sakura Kotoba.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://sakura-kotoba.longnguyenthanh0710.workers.dev/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Sakura Kotoba"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
