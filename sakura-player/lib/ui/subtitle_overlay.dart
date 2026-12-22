@@ -487,13 +487,13 @@ class DictionaryPopupCard extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.fromLTRB(15, 12, 13, 13),
               decoration: BoxDecoration(
-                color: const Color(0xF01C161E),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0x80F49EC2), width: 1.1),
+                color: const Color(0xEC18181B),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.14), width: 0.9),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.65),
-                    blurRadius: 28,
+                    color: Colors.black.withValues(alpha: 0.58),
+                    blurRadius: 26,
                     offset: const Offset(0, 12),
                   ),
                 ],
@@ -514,8 +514,8 @@ class DictionaryPopupCard extends StatelessWidget {
                             Text(
                               dictWord,
                               style: const TextStyle(
-                                color: Color(0xFFFBCFE8),
-                                fontSize: 21,
+                                color: Color(0xFFF5F5F7),
+                                fontSize: 20,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -524,11 +524,11 @@ class DictionaryPopupCard extends StatelessWidget {
                                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                 decoration: BoxDecoration(
                                   color: Colors.white.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(999),
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
                                   '← $surface',
-                                  style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11.5),
+                                  style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11.2),
                                 ),
                               ),
                           ],
@@ -539,32 +539,29 @@ class DictionaryPopupCard extends StatelessWidget {
                         onPressed: onSpeak,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                        icon: const Icon(Icons.volume_up_rounded, color: Color(0xFFF9A8D4), size: 18),
+                        icon: Icon(Icons.volume_up_rounded, color: Colors.white.withValues(alpha: 0.8), size: 17),
                       ),
                       const SizedBox(width: 4),
                       InkWell(
                         onTap: loading ? null : onSave,
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(7),
                         child: Container(
-                          height: 28,
-                          padding: const EdgeInsets.symmetric(horizontal: 11),
+                          height: 26,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            gradient: saved
-                                ? null
-                                : const LinearGradient(colors: [Color(0xFFF47AB0), Color(0xFFE45290)]),
-                            color: saved ? const Color(0x3834D399) : null,
-                            borderRadius: BorderRadius.circular(999),
+                            color: saved ? const Color(0x2E10B981) : const Color(0x38E86A98),
+                            borderRadius: BorderRadius.circular(7),
                             border: Border.all(
-                              color: saved ? const Color(0x886EE7B7) : const Color(0x99FFD6E7),
+                              color: saved ? const Color(0x7734D399) : const Color(0x88F27CA4),
                             ),
                           ),
                           child: Text(
                             saved ? '✓ Đã lưu' : '＋ Lưu',
                             style: TextStyle(
                               color: saved ? const Color(0xFFA7F3D0) : Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 11.8,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -575,7 +572,7 @@ class DictionaryPopupCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       result!.reading,
-                      style: const TextStyle(color: Color(0xFFF9A8D4), fontSize: 13.5),
+                      style: const TextStyle(color: Color(0xFFF27CA4), fontSize: 13),
                     ),
                   ],
                   const SizedBox(height: 6),

@@ -1,7 +1,7 @@
 name: sakura_player
-description: Sakura Player — Cross-platform cinema video player (libmpv) with integrated Sakura Subtitle Studio v4.2 & Sakura Kotoba vocabulary/flashcards for macOS & Windows.
+description: Sakura Player — Native-feel cross-platform cinema video player (libmpv) with integrated Sakura Subtitle Studio & Sakura Kotoba for macOS & Windows.
 publish_to: 'none'
-version: 5.0.0+1
+version: 5.1.0+2
 
 environment:
   sdk: ^3.7.0
@@ -27,3 +27,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/app_icon.png

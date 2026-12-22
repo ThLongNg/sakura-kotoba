@@ -57,7 +57,10 @@ jobs:
       - name: Package Sakura-Player-macOS.zip
         run: |
           APP_PATH="sakura-player/build/macos/Build/Products/Release/sakura_player.app"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "Sakura-Player-macOS.zip"
+          rm -rf "Sakura Player.app"
+          cp -R "$APP_PATH" "Sakura Player.app"
+          codesign --force --deep --sign - "Sakura Player.app" || true
+          ditto -c -k --sequesterRsrc --keepParent "Sakura Player.app" "Sakura-Player-macOS.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: Sakura-Player-macOS

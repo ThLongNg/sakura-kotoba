@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -17,6 +17,7 @@ import '../services/jp_tokenizer.dart';
 import '../services/sakura_api.dart';
 import '../services/srt_parser.dart';
 import '../services/word_store.dart';
+import 'cinema_osc.dart';
 import 'kotoba_view.dart';
 import 'studio_drawer.dart';
 import 'subtitle_overlay.dart';
@@ -44,29 +45,35 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final AiSubtitleEngine _aiEngine = AiSubtitleEngine();
   final FocusNode _focusNode = FocusNode();
 
+  // Isolated high-frequency ValueNotifiers -> ZERO full-screen setState during 60fps playback!
+  final ValueNotifier<Duration> _posVN = ValueNotifier(Duration.zero);
+  final ValueNotifier<Duration> _durVN = ValueNotifier(Duration.zero);
+  final ValueNotifier<bool> _playingVN = ValueNotifier(false);
+  final ValueNotifier<double> _volVN = ValueNotifier(100.0);
+  final ValueNotifier<double> _rateVN = ValueNotifier(1.0);
+  final ValueNotifier<bool> _hudVisibleVN = ValueNotifier(true);
+  final ValueNotifier<List<JpToken>> _jpTokensVN = ValueNotifier(const []);
+  final ValueNotifier<String> _viTextVN = ValueNotifier('');
+
   PlayerPrefs _prefs = const PlayerPrefs();
   List<String> _recentMovies = [];
 
   bool _showKotoba = false;
-  bool _drawerOpen = false;
-  bool _controlsVisible = true;
+  bool _inspectorOpen = false;
   bool _isFullscreen = false;
   bool _draggingFile = false;
-  Timer? _hideControlsTimer;
+  double _volBeforeMute = 100.0;
+  Timer? _hideHudTimer;
+  DateTime _lastPosUiPush = DateTime.fromMillisecondsSinceEpoch(0);
 
-  // Movie & playback state
+  // Movie & tracks state (low-frequency changes only)
   String? _moviePath;
-  bool _playing = false;
-  Duration _position = Duration.zero;
-  Duration _duration = Duration.zero;
-  double _volume = 100.0;
-  double _rate = 1.0;
   Tracks _tracks = const Tracks();
   Track _activeTrack = const Track();
 
   // Subtitle sources & active lines
-  String _jpSource = 'movie'; // 'movie' | 'srt' | 'ai'
-  String _viSource = 'movie'; // 'movie' | 'srt' | 'ai'
+  String _jpSource = 'movie';
+  String _viSource = 'movie';
   List<SubCue> _srtJpCues = [];
   List<SubCue> _srtViCues = [];
   String? _srtJpName;
@@ -77,7 +84,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   String _embeddedSecondaryText = '';
   String _currentJpText = '';
   String _currentViText = '';
-  List<JpToken> _currentJpTokens = [];
   int _tokSeq = 0;
 
   // Hover / Tap Dictionary Popup state
@@ -99,9 +105,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
       configuration: const PlayerConfiguration(
         osc: false,
         title: 'Sakura Player',
+        bufferSize: 64 * 1024 * 1024,
       ),
     );
-    _videoController = VideoController(_player);
+    _videoController = VideoController(
+      _player,
+      configuration: const VideoControllerConfiguration(
+        enableHardwareAcceleration: true,
+      ),
+    );
+    _configureMpvPerformance();
     _bindPlayerStreams();
     _loadSavedPrefs();
 
@@ -110,23 +123,49 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  Future<void> _configureMpvPerformance() async {
+    try {
+      final mpv = _player.platform as dynamic;
+      // Hardware GPU decoding: VideoToolbox on macOS, D3D11VA on Windows!
+      await mpv.setProperty('hwdec', 'auto-safe');
+      await mpv.setProperty('vd-lavc-threads', '0');
+      await mpv.setProperty('cache', 'yes');
+      await mpv.setProperty('demuxer-max-bytes', '128MiB');
+      await mpv.setProperty('demuxer-readahead-secs', '20');
+      await mpv.setProperty('hr-seek', 'yes');
+      await mpv.setProperty('sub-visibility', 'no');
+    } catch (_) {}
+  }
+
   void _bindPlayerStreams() {
     _subs.add(_player.stream.playing.listen((v) {
-      if (mounted) setState(() => _playing = v);
+      _playingVN.value = v;
+      if (!v) {
+        _hudVisibleVN.value = true;
+        _hideHudTimer?.cancel();
+      } else {
+        _scheduleHideHud();
+      }
     }));
+
     _subs.add(_player.stream.position.listen((pos) {
-      _position = pos;
-      _refreshActiveSubtitles();
-      if (mounted && _controlsVisible) setState(() {});
+      _refreshActiveSubtitles(pos);
+      final now = DateTime.now();
+      final minGapMs = _hudVisibleVN.value ? 65 : 250;
+      if (now.difference(_lastPosUiPush).inMilliseconds >= minGapMs) {
+        _lastPosUiPush = now;
+        _posVN.value = pos;
+      }
     }));
+
     _subs.add(_player.stream.duration.listen((dur) {
-      if (mounted) setState(() => _duration = dur);
+      _durVN.value = dur;
     }));
     _subs.add(_player.stream.volume.listen((vol) {
-      if (mounted) setState(() => _volume = vol);
+      _volVN.value = vol;
     }));
     _subs.add(_player.stream.rate.listen((r) {
-      if (mounted) setState(() => _rate = r);
+      _rateVN.value = r;
     }));
     _subs.add(_player.stream.tracks.listen((t) {
       if (mounted) setState(() => _tracks = t);
@@ -137,7 +176,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _subs.add(_player.stream.subtitle.listen((lines) {
       _embeddedPrimaryText = lines.isNotEmpty ? SrtParser.cleanText(lines[0]) : '';
       _embeddedSecondaryText = lines.length > 1 ? SrtParser.cleanText(lines[1]) : '';
-      _refreshActiveSubtitles();
+      _refreshActiveSubtitles(_posVN.value);
     }));
   }
 
@@ -155,7 +194,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _savePrefs(PlayerPrefs next) async {
     setState(() => _prefs = next);
-    _refreshActiveSubtitles(force: true);
+    _refreshActiveSubtitles(_posVN.value, force: true);
     final sp = await SharedPreferences.getInstance();
     await sp.setString(_kPrefsKey, next.encode());
   }
@@ -163,7 +202,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _addRecent(String filePath) async {
     _recentMovies.remove(filePath);
     _recentMovies.insert(0, filePath);
-    if (_recentMovies.length > 8) _recentMovies = _recentMovies.sublist(0, 8);
+    if (_recentMovies.length > 10) _recentMovies = _recentMovies.sublist(0, 10);
+    final sp = await SharedPreferences.getInstance();
+    await sp.setStringList(_kRecentKey, _recentMovies);
+  }
+
+  Future<void> _removeRecent(String filePath) async {
+    setState(() => _recentMovies.remove(filePath));
     final sp = await SharedPreferences.getInstance();
     await sp.setStringList(_kRecentKey, _recentMovies);
   }
@@ -177,6 +222,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     _aiEngine.reset();
     _closePopup();
+    _currentJpText = '';
+    _currentViText = '';
+    _jpTokensVN.value = const [];
+    _viTextVN.value = '';
+    _posVN.value = Duration.zero;
+
     setState(() {
       _moviePath = filePath;
       _showKotoba = false;
@@ -187,24 +238,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _jpSource = 'movie';
       _viSource = 'movie';
       _viOffsetSec = 0.0;
-      _currentJpText = '';
-      _currentViText = '';
-      _currentJpTokens = [];
     });
 
     await _addRecent(filePath);
     try {
-      await windowManager.setTitle('Sakura Player — ${p.basenameWithoutExtension(filePath)}');
+      await windowManager.setTitle(p.basenameWithoutExtension(filePath));
     } catch (_) {}
 
+    await _configureMpvPerformance();
     await _player.open(Media(filePath), play: true);
-    // Keep mpv native subtitle text hidden so Sakura Overlay renders cleanly with Furigana & custom styles
-    try {
-      final native = _player.platform as dynamic;
-      await native.setProperty('sub-visibility', 'no');
-    } catch (_) {}
 
-    // Auto-discover companion .ja.sakura.srt / .vi.sakura.srt / .srt files next to movie!
+    // Auto-discover companion .ja.sakura.srt / .vi.sakura.srt / .srt files next to movie
     final found = await SrtParser.discoverCompanionSubs(filePath);
     if (found.jaPath != null) {
       final cues = await SrtParser.parseFile(found.jaPath!);
@@ -227,8 +271,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
     }
 
-    _refreshActiveSubtitles(force: true);
-    _revealControls();
+    _refreshActiveSubtitles(_posVN.value, force: true);
+    _revealHud();
   }
 
   Future<void> _loadExternalSrt(String srtPath, {bool? forceJp}) async {
@@ -250,13 +294,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _prefs = _prefs.copyWith(viEnabled: true);
         }
       });
-      _refreshActiveSubtitles(force: true);
+      _refreshActiveSubtitles(_posVN.value, force: true);
     }
   }
 
   Future<void> _pickMovieDialog() async {
     final res = await FilePicker.platform.pickFiles(
-      dialogTitle: 'Chọn file phim (.mkv, .mp4, .avi, .mov...)',
+      dialogTitle: 'Chọn tệp video',
       type: FileType.custom,
       allowedExtensions: ['mkv', 'mp4', 'mov', 'avi', 'webm', 'm4v', 'ts', 'flv', 'wmv'],
     );
@@ -268,7 +312,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _pickSrtDialog({required bool forJp}) async {
     final res = await FilePicker.platform.pickFiles(
-      dialogTitle: forJp ? 'Chọn file phụ đề Tiếng Nhật (.srt/.ass/.vtt)' : 'Chọn file phụ đề Tiếng Việt (.srt/.ass/.vtt)',
+      dialogTitle: forJp ? 'Chọn phụ đề Tiếng Nhật (.srt/.ass/.vtt)' : 'Chọn phụ đề Tiếng Việt (.srt/.ass/.vtt)',
       type: FileType.custom,
       allowedExtensions: ['srt', 'ass', 'ssa', 'vtt'],
     );
@@ -278,10 +322,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  void _refreshActiveSubtitles({bool force = false}) {
-    final sec = _position.inMilliseconds / 1000.0;
+  void _refreshActiveSubtitles(Duration pos, {bool force = false}) {
+    final sec = pos.inMilliseconds / 1000.0;
 
-    // Classify embedded mpv text tracks cleanly into JP vs VI
     final pIsJp = SrtParser.hasJapanese(_embeddedPrimaryText);
     final sIsJp = SrtParser.hasJapanese(_embeddedSecondaryText);
     String embJp = '';
@@ -323,30 +366,35 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
 
     if (!force && jp == _currentJpText && vi == _currentViText) return;
+    final jpChanged = force || jp != _currentJpText;
     _currentJpText = jp;
     _currentViText = vi;
+    _viTextVN.value = vi;
 
+    if (!jpChanged) return;
     if (jp.isEmpty) {
-      _currentJpTokens = [];
+      _jpTokensVN.value = const [];
       if (_activeSurface != null && !_popupPinned) _closePopup();
-      if (mounted) setState(() {});
       return;
     }
 
     final seq = ++_tokSeq;
     JpTokenizer.tokenize(jp).then((tokens) {
       if (!mounted || seq != _tokSeq) return;
-      setState(() => _currentJpTokens = tokens);
+      _jpTokensVN.value = tokens;
     });
-    if (mounted) setState(() {});
   }
 
-  void _revealControls() {
-    if (!_controlsVisible && mounted) setState(() => _controlsVisible = true);
-    _hideControlsTimer?.cancel();
-    _hideControlsTimer = Timer(const Duration(milliseconds: 2400), () {
-      if (mounted && _playing && !_drawerOpen && _activeSurface == null) {
-        setState(() => _controlsVisible = false);
+  void _revealHud() {
+    if (!_hudVisibleVN.value) _hudVisibleVN.value = true;
+    _scheduleHideHud();
+  }
+
+  void _scheduleHideHud() {
+    _hideHudTimer?.cancel();
+    _hideHudTimer = Timer(const Duration(milliseconds: 2200), () {
+      if (mounted && _playingVN.value && !_inspectorOpen && _activeSurface == null) {
+        _hudVisibleVN.value = false;
       }
     });
   }
@@ -359,6 +407,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
     } catch (_) {}
   }
 
+  void _toggleMute() {
+    if (_volVN.value > 0.5) {
+      _volBeforeMute = _volVN.value;
+      _player.setVolume(0);
+    } else {
+      _player.setVolume(_volBeforeMute > 5 ? _volBeforeMute : 80);
+    }
+  }
+
   void _onTokenHoverOrTap(JpToken token, Offset globalPos, bool pin) {
     _popupCloseTimer?.cancel();
     if (pin && _popupPinned && _activeSurface == token.surface) {
@@ -367,7 +424,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     if (!pin && _popupPinned) return;
 
-    if (_playing && !_pausedByHover) {
+    if (_playingVN.value && !_pausedByHover) {
       _pausedByHover = true;
       _player.pause();
     }
@@ -404,7 +461,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _scheduleClosePopup() {
     if (_popupPinned) return;
     _popupCloseTimer?.cancel();
-    _popupCloseTimer = Timer(const Duration(milliseconds: 360), () {
+    _popupCloseTimer = Timer(const Duration(milliseconds: 340), () {
       if (!_popupPinned && !_hoveringPopup) _closePopup();
     });
   }
@@ -441,40 +498,51 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     _aiEngine.startFullMovie(
       moviePath: _moviePath!,
-      durationSec: _duration.inMilliseconds / 1000.0,
-      focusSec: _position.inMilliseconds / 1000.0,
-      onCuesUpdated: (_) => _refreshActiveSubtitles(force: true),
+      durationSec: _durVN.value.inMilliseconds / 1000.0,
+      focusSec: _posVN.value.inMilliseconds / 1000.0,
+      onCuesUpdated: (_) => _refreshActiveSubtitles(_posVN.value, force: true),
     );
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent evt) {
-    if (evt is! KeyDownEvent || _showKotoba || _moviePath == null) return KeyEventResult.ignored;
+    if (evt is! KeyDownEvent || _showKotoba) return KeyEventResult.ignored;
     final key = evt.logicalKey;
+    final meta = HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed;
+    if (meta && key == LogicalKeyboardKey.keyO) {
+      _pickMovieDialog();
+      return KeyEventResult.handled;
+    }
+    if (_moviePath == null) return KeyEventResult.ignored;
     if (key == LogicalKeyboardKey.space) {
       _player.playOrPause();
-      _revealControls();
+      _revealHud();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowRight) {
-      final target = _position + const Duration(seconds: 5);
-      _player.seek(target > _duration ? _duration : target);
-      _revealControls();
+      final target = _posVN.value + const Duration(seconds: 5);
+      _player.seek(target > _durVN.value ? _durVN.value : target);
+      _revealHud();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowLeft) {
-      final target = _position - const Duration(seconds: 5);
+      final target = _posVN.value - const Duration(seconds: 5);
       _player.seek(target < Duration.zero ? Duration.zero : target);
-      _revealControls();
+      _revealHud();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowUp) {
-      _player.setVolume((_volume + 5).clamp(0, 100));
-      _revealControls();
+      _player.setVolume((_volVN.value + 5).clamp(0, 100));
+      _revealHud();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowDown) {
-      _player.setVolume((_volume - 5).clamp(0, 100));
-      _revealControls();
+      _player.setVolume((_volVN.value - 5).clamp(0, 100));
+      _revealHud();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyM) {
+      _toggleMute();
+      _revealHud();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyF) {
@@ -484,8 +552,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (key == LogicalKeyboardKey.escape) {
       if (_activeSurface != null) {
         _closePopup();
-      } else if (_drawerOpen) {
-        setState(() => _drawerOpen = false);
+      } else if (_inspectorOpen) {
+        setState(() => _inspectorOpen = false);
       } else if (_isFullscreen) {
         _toggleFullscreen();
       }
@@ -494,24 +562,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return KeyEventResult.ignored;
   }
 
-  String _fmtDur(Duration d) {
-    final totalSec = d.inSeconds.clamp(0, 86400 * 10);
-    final h = totalSec ~/ 3600;
-    final m = (totalSec % 3600) ~/ 60;
-    final s = totalSec % 60;
-    if (h > 0) {
-      return '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-    }
-    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-  }
-
   @override
   void dispose() {
-    _hideControlsTimer?.cancel();
+    _hideHudTimer?.cancel();
     _popupCloseTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
+    _posVN.dispose();
+    _durVN.dispose();
+    _playingVN.dispose();
+    _volVN.dispose();
+    _rateVN.dispose();
+    _hudVisibleVN.dispose();
+    _jpTokensVN.dispose();
+    _viTextVN.dispose();
     _aiEngine.dispose();
     _focusNode.dispose();
     _player.dispose();
@@ -529,549 +594,568 @@ class _PlayerScreenState extends State<PlayerScreen> {
       );
     }
 
+    final hasMovie = _moviePath != null;
+
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: hasMovie ? Colors.black : Theme.of(context).scaffoldBackgroundColor,
       body: DropTarget(
         onDragEntered: (_) => setState(() => _draggingFile = true),
         onDragExited: (_) => setState(() => _draggingFile = false),
         onDragDone: (detail) {
           setState(() => _draggingFile = false);
-          if (detail.files.isNotEmpty) {
-            _openMovie(detail.files.first.path);
-          }
+          if (detail.files.isNotEmpty) _openMovie(detail.files.first.path);
         },
         child: Focus(
           focusNode: _focusNode,
           autofocus: true,
           onKeyEvent: _handleKeyEvent,
-          child: MouseRegion(
-            onHover: (_) => _revealControls(),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final vp = Size(constraints.maxWidth, constraints.maxHeight);
-                final movieName = _moviePath != null ? p.basenameWithoutExtension(_moviePath!) : 'Chưa mở phim';
-
-                return Stack(
-                  children: [
-                    // 1. Video Canvas (libmpv GPU Texture) OR Welcome Cinema Lobby
-                    if (_moviePath != null)
-                      Positioned.fill(
-                        child: GestureDetector(
-                          onTap: () {
-                            if (_activeSurface != null) {
-                              _closePopup();
-                            } else if (_drawerOpen) {
-                              setState(() => _drawerOpen = false);
-                            } else {
-                              _player.playOrPause();
-                              _revealControls();
-                            }
-                          },
-                          onDoubleTap: _toggleFullscreen,
-                          child: Video(
-                            controller: _videoController,
-                            controls: NoVideoControls,
-                            fill: Colors.black,
-                          ),
-                        ),
-                      )
-                    else
-                      _buildWelcomeLobby(),
-
-                    // 2. Freely Draggable Vietnamese Subtitle
-                    if (_moviePath != null && _prefs.viEnabled && _currentViText.isNotEmpty)
-                      DraggableViSubtitle(
-                        text: _currentViText,
-                        fontSize: _prefs.viSize,
-                        style: _prefs.viStyle,
-                        xFrac: _prefs.viPosX,
-                        yFrac: _prefs.viPosY,
-                        viewportSize: vp,
-                        onMoved: (x, y, done) {
-                          final next = _prefs.copyWith(viPosX: x, viPosY: y);
-                          if (done) {
-                            _savePrefs(next);
-                          } else {
-                            setState(() => _prefs = next);
-                          }
-                        },
-                      ),
-
-                    // 3. Freely Draggable Interactive Japanese Subtitle + Furigana
-                    if (_moviePath != null && _prefs.jpEnabled && _currentJpTokens.isNotEmpty)
-                      DraggableJpSubtitle(
-                        tokens: _currentJpTokens,
-                        fontSize: _prefs.jpSize,
-                        style: _prefs.jpStyle,
-                        showFurigana: _prefs.furiganaEnabled,
-                        activeSurface: _activeSurface,
-                        xFrac: _prefs.jpPosX,
-                        yFrac: _prefs.jpPosY,
-                        viewportSize: vp,
-                        onMoved: (x, y, done) {
-                          final next = _prefs.copyWith(jpPosX: x, jpPosY: y);
-                          if (done) {
-                            _savePrefs(next);
-                          } else {
-                            setState(() => _prefs = next);
-                          }
-                        },
-                        onTokenHoverOrTap: _onTokenHoverOrTap,
-                        onTokenLeave: _scheduleClosePopup,
-                      ),
-
-                    // 4. Dictionary Hover Popup Card
-                    if (_activeSurface != null)
-                      ListenableBuilder(
-                        listenable: widget.wordStore,
-                        builder: (context, _) {
-                          final dictWord = _lookupResult?.word.isNotEmpty == true ? _lookupResult!.word : _activeSurface!;
-                          return DictionaryPopupCard(
-                            anchor: _popupAnchor,
-                            viewport: vp,
-                            surface: _activeSurface!,
-                            result: _lookupResult,
-                            loading: _lookupLoading,
-                            saved: widget.wordStore.hasWord(dictWord),
-                            onSave: () {
-                              if (_lookupResult == null) return;
-                              widget.wordStore.saveFromLookup(
-                                _lookupResult!,
-                                movieTitle: movieName,
-                                contextSentence: _currentJpText,
-                              );
-                            },
-                            onSpeak: () => widget.wordStore.speakJapanese(dictWord),
-                            onClose: _closePopup,
-                            onMouseEnter: () {
-                              _hoveringPopup = true;
-                              _popupCloseTimer?.cancel();
-                            },
-                            onMouseExit: () {
-                              _hoveringPopup = false;
-                              _scheduleClosePopup();
-                            },
-                          );
-                        },
-                      ),
-
-                    // 5. Top-Right Auto-Hiding Trigger Pills (`🌸 Từ vựng` + `🌸 Phụ đề`) & Unified Drawer
-                    if (_moviePath != null)
-                      Positioned(
-                        top: 18,
-                        right: 18,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            AnimatedOpacity(
-                              opacity: (_controlsVisible || _drawerOpen) ? 1.0 : 0.0,
-                              duration: const Duration(milliseconds: 220),
-                              child: IgnorePointer(
-                                ignoring: !(_controlsVisible || _drawerOpen),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    _topPill(
-                                      label: '📚 Từ vựng (${widget.wordStore.words.length})',
-                                      active: false,
-                                      onTap: () {
-                                        if (_playing) _player.pause();
-                                        setState(() => _showKotoba = true);
-                                      },
-                                    ),
-                                    const SizedBox(width: 8),
-                                    ListenableBuilder(
-                                      listenable: _aiEngine,
-                                      builder: (context, _) {
-                                        final badge = _aiEngine.running ? ' • ${_aiEngine.percent}%' : '';
-                                        return _topPill(
-                                          label: '🌸 Phụ đề$badge',
-                                          active: _drawerOpen,
-                                          onTap: () => setState(() => _drawerOpen = !_drawerOpen),
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            if (_drawerOpen) ...[
-                              const SizedBox(height: 8),
-                              StudioDrawer(
-                                movieName: movieName,
-                                prefs: _prefs,
-                                jpSource: _jpSource,
-                                viSource: _viSource,
-                                jpSrtName: _srtJpName,
-                                viSrtName: _srtViName,
-                                viOffsetSec: _viOffsetSec,
-                                aiEngine: _aiEngine,
-                                onClose: () => setState(() => _drawerOpen = false),
-                                onPrefsChanged: _savePrefs,
-                                onJpSourceChanged: (s) {
-                                  setState(() => _jpSource = s);
-                                  _refreshActiveSubtitles(force: true);
-                                },
-                                onViSourceChanged: (s) {
-                                  setState(() => _viSource = s);
-                                  _refreshActiveSubtitles(force: true);
-                                },
-                                onPickJpSrt: () => _pickSrtDialog(forJp: true),
-                                onPickViSrt: () => _pickSrtDialog(forJp: false),
-                                onViOffsetChanged: (v) {
-                                  setState(() => _viOffsetSec = v);
-                                  _refreshActiveSubtitles(force: true);
-                                },
-                                onToggleFullMovieAi: _toggleFullMovieAi,
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-
-                    // 6. Auto-Hiding Bottom IINA-Style Liquid Glass OSC
-                    if (_moviePath != null)
-                      Positioned(
-                        left: 24,
-                        right: 24,
-                        bottom: 16,
-                        child: AnimatedOpacity(
-                          opacity: _controlsVisible ? 1.0 : 0.0,
-                          duration: const Duration(milliseconds: 220),
-                          child: IgnorePointer(
-                            ignoring: !_controlsVisible,
-                            child: _buildCinemaOsc(movieName),
-                          ),
-                        ),
-                      ),
-
-                    // 7. Drag-and-Drop Visual Overlay
-                    if (_draggingFile)
-                      Positioned.fill(
-                        child: Container(
-                          color: const Color(0xAA18101C),
-                          alignment: Alignment.center,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 24),
-                            decoration: BoxDecoration(
-                              color: const Color(0xE025172A),
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(color: const Color(0xFFF472B6), width: 2),
-                            ),
-                            child: const Text(
-                              '🌸 Thả file phim (.mkv, .mp4) hoặc phụ đề (.srt) vào đây',
-                              style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ),
+          child: hasMovie ? _buildCinemaStage() : _buildWelcomeWindow(context),
         ),
       ),
     );
   }
 
-  Widget _buildWelcomeLobby() {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: RadialGradient(
-          center: Alignment(-0.2, -0.3),
-          radius: 1.35,
-          colors: [Color(0xFF2B1C2D), Color(0xFF17131E), Color(0xFF0C0B10)],
-        ),
-      ),
-      child: Center(
-        child: Container(
-          width: 560,
-          padding: const EdgeInsets.all(32),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: const Color(0x55F9A8D4)),
-            boxShadow: [
-              BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 36, offset: const Offset(0, 16)),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+  /// Cinema Stage: isolated RepaintBoundary GPU video + zero-setState HUD + right-docked IINA Inspector.
+  Widget _buildCinemaStage() {
+    final movieName = p.basenameWithoutExtension(_moviePath!);
+    return MouseRegion(
+      onHover: (_) => _revealHud(),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final vp = Size(constraints.maxWidth, constraints.maxHeight);
+          return Stack(
             children: [
-              const Text('🌸', style: TextStyle(fontSize: 44)),
-              const SizedBox(height: 8),
-              const Text(
-                'Sakura Player',
-                style: TextStyle(color: Color(0xFFFDF2F8), fontSize: 28, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Trình phát phim đa nền tảng (libmpv) tích hợp Sakura Subtitle Studio & Kho từ vựng tiếng Nhật',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 13.5, height: 1.45),
-              ),
-              const SizedBox(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ElevatedButton.icon(
-                    onPressed: _pickMovieDialog,
-                    icon: const Icon(Icons.folder_open_rounded),
-                    label: const Text('Mở phim (.mkv, .mp4…)'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFE45290),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+              // 1. Hardware-Accelerated libmpv GPU Video Layer (NEVER rebuilds on playback ticks!)
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: GestureDetector(
+                    onTap: () {
+                      if (_activeSurface != null) {
+                        _closePopup();
+                      } else if (_inspectorOpen) {
+                        setState(() => _inspectorOpen = false);
+                      } else {
+                        _player.playOrPause();
+                        _revealHud();
+                      }
+                    },
+                    onDoubleTap: _toggleFullscreen,
+                    child: Video(
+                      controller: _videoController,
+                      controls: NoVideoControls,
+                      fill: Colors.black,
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  OutlinedButton.icon(
-                    onPressed: () => setState(() => _showKotoba = true),
-                    icon: const Icon(Icons.auto_stories_rounded, size: 18),
-                    label: Text('Kho từ vựng (${widget.wordStore.words.length})'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFFBCFE8),
-                      side: const BorderSide(color: Color(0x88F9A8D4)),
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Hoặc kéo thả trực tiếp file phim từ Finder / Windows Explorer vào cửa sổ này',
-                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-              ),
-              if (_recentMovies.isNotEmpty) ...[
-                const SizedBox(height: 22),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Phim xem gần đây', style: TextStyle(color: Color(0xFFF9A8D4), fontSize: 12, fontWeight: FontWeight.w700)),
                 ),
-                const SizedBox(height: 8),
-                ..._recentMovies.take(4).map((path) => Padding(
-                      padding: const EdgeInsets.only(bottom: 5),
-                      child: InkWell(
-                        onTap: () => _openMovie(path),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.05),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.play_circle_outline_rounded, color: Color(0xFFF472B6), size: 18),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  p.basename(path),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 12.5),
-                                ),
-                              ),
-                            ],
-                          ),
+              ),
+
+              // 2. Independent Draggable Vietnamese Subtitle (isolated ValueListenable)
+              if (_prefs.viEnabled)
+                ValueListenableBuilder<String>(
+                  valueListenable: _viTextVN,
+                  builder: (_, viText, __) {
+                    if (viText.isEmpty) return const SizedBox.shrink();
+                    return DraggableViSubtitle(
+                      text: viText,
+                      fontSize: _prefs.viSize,
+                      style: _prefs.viStyle,
+                      xFrac: _prefs.viPosX,
+                      yFrac: _prefs.viPosY,
+                      viewportSize: vp,
+                      onMoved: (x, y, done) {
+                        final next = _prefs.copyWith(viPosX: x, viPosY: y);
+                        if (done) {
+                          _savePrefs(next);
+                        } else {
+                          setState(() => _prefs = next);
+                        }
+                      },
+                    );
+                  },
+                ),
+
+              // 3. Independent Draggable Interactive Japanese Subtitle + Furigana
+              if (_prefs.jpEnabled)
+                ValueListenableBuilder<List<JpToken>>(
+                  valueListenable: _jpTokensVN,
+                  builder: (_, tokens, __) {
+                    if (tokens.isEmpty) return const SizedBox.shrink();
+                    return DraggableJpSubtitle(
+                      tokens: tokens,
+                      fontSize: _prefs.jpSize,
+                      style: _prefs.jpStyle,
+                      showFurigana: _prefs.furiganaEnabled,
+                      activeSurface: _activeSurface,
+                      xFrac: _prefs.jpPosX,
+                      yFrac: _prefs.jpPosY,
+                      viewportSize: vp,
+                      onMoved: (x, y, done) {
+                        final next = _prefs.copyWith(jpPosX: x, jpPosY: y);
+                        if (done) {
+                          _savePrefs(next);
+                        } else {
+                          setState(() => _prefs = next);
+                        }
+                      },
+                      onTokenHoverOrTap: _onTokenHoverOrTap,
+                      onTokenLeave: _scheduleClosePopup,
+                    );
+                  },
+                ),
+
+              // 4. Dictionary Hover Popup
+              if (_activeSurface != null)
+                ListenableBuilder(
+                  listenable: widget.wordStore,
+                  builder: (context, _) {
+                    final dictWord = _lookupResult?.word.isNotEmpty == true ? _lookupResult!.word : _activeSurface!;
+                    return DictionaryPopupCard(
+                      anchor: _popupAnchor,
+                      viewport: vp,
+                      surface: _activeSurface!,
+                      result: _lookupResult,
+                      loading: _lookupLoading,
+                      saved: widget.wordStore.hasWord(dictWord),
+                      onSave: () {
+                        if (_lookupResult == null) return;
+                        widget.wordStore.saveFromLookup(
+                          _lookupResult!,
+                          movieTitle: movieName,
+                          contextSentence: _currentJpText,
+                        );
+                      },
+                      onSpeak: () => widget.wordStore.speakJapanese(dictWord),
+                      onClose: _closePopup,
+                      onMouseEnter: () {
+                        _hoveringPopup = true;
+                        _popupCloseTimer?.cancel();
+                      },
+                      onMouseExit: () {
+                        _hoveringPopup = false;
+                        _scheduleClosePopup();
+                      },
+                    );
+                  },
+                ),
+
+              // 5. Auto-Hiding Floating QuickTime/IINA Bottom OSC (UNMOUNTED when hidden -> 0 GPU blur cost!)
+              ValueListenableBuilder<bool>(
+                valueListenable: _hudVisibleVN,
+                builder: (_, visible, __) {
+                  if (!visible) return const SizedBox.shrink();
+                  return Positioned(
+                    left: 20,
+                    right: _inspectorOpen ? 338 : 20,
+                    bottom: 24,
+                    child: Center(
+                      child: ListenableBuilder(
+                        listenable: _aiEngine,
+                        builder: (_, __) => QuickTimeFloatingOsc(
+                          positionListenable: _posVN,
+                          durationListenable: _durVN,
+                          playingListenable: _playingVN,
+                          volumeListenable: _volVN,
+                          rateListenable: _rateVN,
+                          tracks: _tracks,
+                          activeTrack: _activeTrack,
+                          inspectorOpen: _inspectorOpen,
+                          isFullscreen: _isFullscreen,
+                          aiRunning: _aiEngine.running,
+                          aiPercent: _aiEngine.percent,
+                          onPlayPause: _player.playOrPause,
+                          onSeek: (d) {
+                            _posVN.value = d;
+                            _player.seek(d);
+                          },
+                          onSkipBack: () {
+                            final t = _posVN.value - const Duration(seconds: 5);
+                            final clamped = t < Duration.zero ? Duration.zero : t;
+                            _posVN.value = clamped;
+                            _player.seek(clamped);
+                          },
+                          onSkipForward: () {
+                            final t = _posVN.value + const Duration(seconds: 5);
+                            final clamped = t > _durVN.value ? _durVN.value : t;
+                            _posVN.value = clamped;
+                            _player.seek(clamped);
+                          },
+                          onVolumeChanged: (v) => _player.setVolume(v),
+                          onToggleMute: _toggleMute,
+                          onRateChanged: (r) => _player.setRate(r),
+                          onAudioTrackSelected: (t) => _player.setAudioTrack(t),
+                          onSubTrackSelected: (t) {
+                            _player.setSubtitleTrack(t);
+                            setState(() => _jpSource = 'movie');
+                          },
+                          onToggleInspector: () => setState(() => _inspectorOpen = !_inspectorOpen),
+                          onToggleFullscreen: _toggleFullscreen,
+                          onHoverPing: _revealHud,
                         ),
                       ),
-                    )),
-              ],
+                    ),
+                  );
+                },
+              ),
+
+              // 6. Right-Docked Native IINA Inspector Sidebar
+              if (_inspectorOpen)
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: StudioDrawer(
+                    movieName: movieName,
+                    prefs: _prefs,
+                    jpSource: _jpSource,
+                    viSource: _viSource,
+                    jpSrtName: _srtJpName,
+                    viSrtName: _srtViName,
+                    viOffsetSec: _viOffsetSec,
+                    aiEngine: _aiEngine,
+                    onClose: () => setState(() => _inspectorOpen = false),
+                    onPrefsChanged: _savePrefs,
+                    onJpSourceChanged: (s) {
+                      setState(() => _jpSource = s);
+                      _refreshActiveSubtitles(_posVN.value, force: true);
+                    },
+                    onViSourceChanged: (s) {
+                      setState(() => _viSource = s);
+                      _refreshActiveSubtitles(_posVN.value, force: true);
+                    },
+                    onPickJpSrt: () => _pickSrtDialog(forJp: true),
+                    onPickViSrt: () => _pickSrtDialog(forJp: false),
+                    onViOffsetChanged: (v) {
+                      setState(() => _viOffsetSec = v);
+                      _refreshActiveSubtitles(_posVN.value, force: true);
+                    },
+                    onToggleFullMovieAi: _toggleFullMovieAi,
+                  ),
+                ),
+
+              // 7. Auto-Hiding Frameless Top Cinema Titlebar
+              ValueListenableBuilder<bool>(
+                valueListenable: _hudVisibleVN,
+                builder: (_, visible, __) {
+                  if (!visible && !_inspectorOpen) return const SizedBox.shrink();
+                  return Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: UnifiedTitleBar(
+                      title: movieName,
+                      cinemaOverlay: true,
+                      trailing: [
+                        _TopBarChip(
+                          icon: CupertinoIcons.folder,
+                          label: 'Mở tệp',
+                          onTap: _pickMovieDialog,
+                        ),
+                        const SizedBox(width: 6),
+                        _TopBarChip(
+                          icon: CupertinoIcons.book,
+                          label: 'Từ vựng',
+                          onTap: () {
+                            if (_playingVN.value) _player.pause();
+                            setState(() => _showKotoba = true);
+                          },
+                        ),
+                        const SizedBox(width: 6),
+                        _TopBarChip(
+                          icon: CupertinoIcons.sidebar_right,
+                          label: 'Phụ đề',
+                          active: _inspectorOpen,
+                          onTap: () => setState(() => _inspectorOpen = !_inspectorOpen),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+
+              // 8. Drag-and-drop highlight
+              if (_draggingFile) _buildDropOverlay(),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Authentic IINA-style 2-column Welcome Window that adapts cleanly to macOS/Windows Light & Dark Mode!
+  Widget _buildWelcomeWindow(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? const Color(0xFF141416) : const Color(0xFFF5F5F7);
+    final panelBg = isDark ? const Color(0xFF1C1C20) : Colors.white;
+    final borderCol = isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.08);
+    final ink = isDark ? const Color(0xFFF5F5F7) : const Color(0xFF1D1D1F);
+    final muted = isDark ? const Color(0xFF8E8E93) : const Color(0xFF6E6E73);
+    final accent = isDark ? const Color(0xFFF27CA4) : const Color(0xFFD94A7A);
+
+    return Stack(
+      children: [
+        Container(
+          color: bg,
+          child: Column(
+            children: [
+              UnifiedTitleBar(
+                title: '',
+                cinemaOverlay: false,
+                trailing: [
+                  TextButton.icon(
+                    onPressed: () => setState(() => _showKotoba = true),
+                    icon: Icon(CupertinoIcons.book, size: 15, color: muted),
+                    label: Text('Kho từ vựng (${widget.wordStore.words.length})', style: TextStyle(color: muted, fontSize: 12)),
+                  ),
+                ],
+              ),
+              Expanded(
+                child: Center(
+                  child: Container(
+                    width: 680,
+                    height: 380,
+                    decoration: BoxDecoration(
+                      color: panelBg,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: borderCol, width: 1),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
+                          blurRadius: 28,
+                          offset: const Offset(0, 12),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        // Left Column: Brand + Primary Actions (Classic IINA Welcome Window)
+                        SizedBox(
+                          width: 280,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 30),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Image.asset('assets/app_icon.png', width: 92, height: 92, filterQuality: FilterQuality.high),
+                                const SizedBox(height: 14),
+                                Text(
+                                  'Sakura Player',
+                                  style: TextStyle(
+                                    color: ink,
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.4,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text('Phiên bản 5.1 · libmpv', style: TextStyle(color: muted, fontSize: 11.5)),
+                                const SizedBox(height: 24),
+                                SizedBox(
+                                  width: double.infinity,
+                                  height: 34,
+                                  child: FilledButton.icon(
+                                    onPressed: _pickMovieDialog,
+                                    icon: const Icon(CupertinoIcons.folder_open, size: 15),
+                                    label: const Text('Mở tệp video…', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: accent,
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                SizedBox(
+                                  width: double.infinity,
+                                  height: 34,
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => setState(() => _showKotoba = true),
+                                    icon: Icon(CupertinoIcons.book, size: 15, color: ink),
+                                    label: Text('Kho từ vựng & Thẻ nhớ', style: TextStyle(color: ink, fontSize: 12.5, fontWeight: FontWeight.w500)),
+                                    style: OutlinedButton.styleFrom(
+                                      side: BorderSide(color: borderCol),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    ),
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  'Kéo thả phim hoặc phụ đề .srt vào đây',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: muted, fontSize: 11),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        VerticalDivider(width: 1, color: borderCol),
+                        // Right Column: Recent Files List
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'GẦN ĐÂY',
+                                  style: TextStyle(
+                                    color: muted,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Expanded(
+                                  child: _recentMovies.isEmpty
+                                      ? Center(
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(CupertinoIcons.film, size: 32, color: muted.withValues(alpha: 0.45)),
+                                              const SizedBox(height: 8),
+                                              Text(
+                                                'Chưa có tệp xem gần đây',
+                                                style: TextStyle(color: muted, fontSize: 12.5),
+                                              ),
+                                            ],
+                                          ),
+                                        )
+                                      : ListView.separated(
+                                          itemCount: _recentMovies.length,
+                                          separatorBuilder: (_, __) => Divider(height: 1, color: borderCol),
+                                          itemBuilder: (ctx, i) {
+                                            final path = _recentMovies[i];
+                                            return InkWell(
+                                              onTap: () => _openMovie(path),
+                                              borderRadius: BorderRadius.circular(7),
+                                              child: Padding(
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                                                child: Row(
+                                                  children: [
+                                                    Icon(CupertinoIcons.play_rectangle, size: 17, color: accent),
+                                                    const SizedBox(width: 10),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                        children: [
+                                                          Text(
+                                                            p.basenameWithoutExtension(path),
+                                                            maxLines: 1,
+                                                            overflow: TextOverflow.ellipsis,
+                                                            style: TextStyle(color: ink, fontSize: 12.5, fontWeight: FontWeight.w500),
+                                                          ),
+                                                          Text(
+                                                            p.basename(p.dirname(path)),
+                                                            maxLines: 1,
+                                                            overflow: TextOverflow.ellipsis,
+                                                            style: TextStyle(color: muted, fontSize: 10.8),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    IconButton(
+                                                      onPressed: () => _removeRecent(path),
+                                                      icon: Icon(CupertinoIcons.xmark, size: 12, color: muted),
+                                                      padding: EdgeInsets.zero,
+                                                      constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        ),
+        if (_draggingFile) _buildDropOverlay(),
+      ],
+    );
+  }
+
+  Widget _buildDropOverlay() {
+    return Positioned.fill(
+      child: Container(
+        color: Colors.black.withValues(alpha: 0.65),
+        alignment: Alignment.center,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 18),
+          decoration: BoxDecoration(
+            color: const Color(0xEE1C1C20),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFF27CA4), width: 1.5),
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(CupertinoIcons.tray_arrow_down, color: Color(0xFFF27CA4), size: 22),
+              SizedBox(width: 10),
+              Text(
+                'Thả tệp video hoặc phụ đề (.srt) để mở',
+                style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _topPill({required String label, required bool active, required VoidCallback onTap}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(999),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Container(
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              gradient: active
-                  ? const LinearGradient(colors: [Color(0xEBF47AB0), Color(0xEBE45290)])
-                  : null,
-              color: active ? null : const Color(0xC718121A),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: active ? const Color(0xCCFFE4F0) : const Color(0x66F9A8D4),
-              ),
-            ),
-            child: Text(
-              label,
-              style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+class _TopBarChip extends StatefulWidget {
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
 
-  Widget _buildCinemaOsc(String movieName) {
-    final durMs = _duration.inMilliseconds > 0 ? _duration.inMilliseconds.toDouble() : 1.0;
-    final posMs = _position.inMilliseconds.toDouble().clamp(0.0, durMs);
+  const _TopBarChip({required this.icon, required this.label, required this.onTap, this.active = false});
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+  @override
+  State<_TopBarChip> createState() => _TopBarChipState();
+}
+
+class _TopBarChipState extends State<_TopBarChip> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 26,
+          padding: const EdgeInsets.symmetric(horizontal: 9),
           decoration: BoxDecoration(
-            color: const Color(0xCC161119),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+            color: widget.active
+                ? const Color(0x45E86A98)
+                : (_hover ? Colors.white.withValues(alpha: 0.16) : Colors.black.withValues(alpha: 0.34)),
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(
+              color: widget.active ? const Color(0x99F699B8) : Colors.white.withValues(alpha: 0.14),
+              width: 0.8,
+            ),
           ),
-          child: Column(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Timeline
-              Row(
-                children: [
-                  Text(_fmtDur(_position), style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 11.5, fontFeatures: [FontFeature.tabularFigures()])),
-                  Expanded(
-                    child: SliderTheme(
-                      data: SliderThemeData(
-                        trackHeight: 4,
-                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                        overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-                        activeTrackColor: const Color(0xFFF472B6),
-                        inactiveTrackColor: Colors.white.withValues(alpha: 0.2),
-                        thumbColor: Colors.white,
-                      ),
-                      child: Slider(
-                        value: posMs,
-                        min: 0,
-                        max: durMs,
-                        onChanged: (v) => _player.seek(Duration(milliseconds: v.round())),
-                      ),
-                    ),
-                  ),
-                  Text(_fmtDur(_duration), style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5, fontFeatures: [FontFeature.tabularFigures()])),
-                ],
-              ),
-              // Buttons
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Mở phim khác',
-                    onPressed: _pickMovieDialog,
-                    icon: const Icon(Icons.folder_open_rounded, color: Color(0xFFFBCFE8), size: 20),
-                  ),
-                  IconButton(
-                    tooltip: 'Lùi 5 giây (←)',
-                    onPressed: () {
-                      final t = _position - const Duration(seconds: 5);
-                      _player.seek(t < Duration.zero ? Duration.zero : t);
-                    },
-                    icon: const Icon(Icons.replay_5_rounded, color: Colors.white, size: 20),
-                  ),
-                  IconButton(
-                    tooltip: 'Phát / Tạm dừng (Space)',
-                    onPressed: _player.playOrPause,
-                    icon: Icon(_playing ? Icons.pause_circle_filled_rounded : Icons.play_circle_filled_rounded, color: const Color(0xFFF47AB0), size: 32),
-                  ),
-                  IconButton(
-                    tooltip: 'Tua 5 giây (→)',
-                    onPressed: () {
-                      final t = _position + const Duration(seconds: 5);
-                      _player.seek(t > _duration ? _duration : t);
-                    },
-                    icon: const Icon(Icons.forward_5_rounded, color: Colors.white, size: 20),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(_volume <= 0.5 ? Icons.volume_off_rounded : Icons.volume_up_rounded, color: const Color(0xFFCBD5E1), size: 18),
-                  SizedBox(
-                    width: 88,
-                    child: SliderTheme(
-                      data: SliderThemeData(
-                        trackHeight: 3,
-                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
-                        activeTrackColor: const Color(0xFFF9A8D4),
-                        inactiveTrackColor: Colors.white.withValues(alpha: 0.2),
-                        thumbColor: Colors.white,
-                      ),
-                      child: Slider(
-                        value: _volume.clamp(0, 100),
-                        min: 0,
-                        max: 100,
-                        onChanged: (v) => _player.setVolume(v),
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  // Playback speed menu
-                  PopupMenuButton<double>(
-                    tooltip: 'Tốc độ phát',
-                    color: const Color(0xFF1F1824),
-                    onSelected: (r) => _player.setRate(r),
-                    itemBuilder: (_) => [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
-                        .map((r) => PopupMenuItem(value: r, child: Text('${r}x', style: const TextStyle(color: Colors.white))))
-                        .toList(),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      child: Text('${_rate}x', style: const TextStyle(color: Color(0xFFFBCFE8), fontSize: 12, fontWeight: FontWeight.w700)),
-                    ),
-                  ),
-                  // Audio tracks selector
-                  if (_tracks.audio.length > 2)
-                    PopupMenuButton<AudioTrack>(
-                      tooltip: 'Chọn âm thanh',
-                      color: const Color(0xFF1F1824),
-                      onSelected: (t) => _player.setAudioTrack(t),
-                      itemBuilder: (_) => _tracks.audio
-                          .where((t) => t.id != 'auto' && t.id != 'no')
-                          .map((t) => PopupMenuItem(
-                                value: t,
-                                child: Text(
-                                  '${t.id == _activeTrack.audio.id ? "✓ " : ""}${t.title ?? t.language ?? "Track ${t.id}"}',
-                                  style: const TextStyle(color: Colors.white, fontSize: 12.5),
-                                ),
-                              ))
-                          .toList(),
-                      icon: const Icon(Icons.audiotrack_rounded, color: Color(0xFFCBD5E1), size: 19),
-                    ),
-                  // Embedded subtitle track selector
-                  if (_tracks.subtitle.length > 2)
-                    PopupMenuButton<SubtitleTrack>(
-                      tooltip: 'Track phụ đề nhúng trong phim',
-                      color: const Color(0xFF1F1824),
-                      onSelected: (t) {
-                        _player.setSubtitleTrack(t);
-                        setState(() => _jpSource = 'movie');
-                      },
-                      itemBuilder: (_) => _tracks.subtitle
-                          .map((t) => PopupMenuItem(
-                                value: t,
-                                child: Text(
-                                  '${t.id == _activeTrack.subtitle.id ? "✓ " : ""}${t.title ?? t.language ?? t.id}',
-                                  style: const TextStyle(color: Colors.white, fontSize: 12.5),
-                                ),
-                              ))
-                          .toList(),
-                      icon: const Icon(Icons.subtitles_rounded, color: Color(0xFFCBD5E1), size: 19),
-                    ),
-                  IconButton(
-                    tooltip: 'Toàn màn hình (F)',
-                    onPressed: _toggleFullscreen,
-                    icon: Icon(_isFullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, color: Colors.white, size: 22),
-                  ),
-                ],
-              ),
+              Icon(widget.icon, size: 13.5, color: Colors.white.withValues(alpha: 0.9)),
+              const SizedBox(width: 5),
+              Text(widget.label, style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w500)),
             ],
           ),
         ),

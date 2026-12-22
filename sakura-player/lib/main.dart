@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/window_manager.dart';
@@ -10,12 +11,14 @@ Future<void> main(List<String> args) async {
 
   try {
     await windowManager.ensureInitialized();
-    const opts = WindowOptions(
-      size: Size(1240, 760),
-      minimumSize: Size(860, 540),
+    final opts = WindowOptions(
+      size: const Size(1220, 740),
+      minimumSize: const Size(820, 500),
       center: true,
       title: 'Sakura Player',
-      backgroundColor: Colors.black,
+      titleBarStyle: TitleBarStyle.hidden,
+      windowButtonVisibility: Platform.isMacOS,
+      backgroundColor: Colors.transparent,
     );
     windowManager.waitUntilReadyToShow(opts, () async {
       await windowManager.show();
@@ -42,15 +45,32 @@ class SakuraPlayerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final lightScheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFFD94A7A),
+      brightness: Brightness.light,
+      surface: const Color(0xFFF5F5F7),
+    );
+    final darkScheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFFF27CA4),
+      brightness: Brightness.dark,
+      surface: const Color(0xFF141416),
+    );
+
     return MaterialApp(
       title: 'Sakura Player',
       debugShowCheckedModeBanner: false,
+      themeMode: ThemeMode.system,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFE45290),
-          brightness: Brightness.dark,
-        ),
+        brightness: Brightness.light,
+        colorScheme: lightScheme,
+        scaffoldBackgroundColor: const Color(0xFFF5F5F7),
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        colorScheme: darkScheme,
+        scaffoldBackgroundColor: const Color(0xFF141416),
       ),
       home: PlayerScreen(
         wordStore: wordStore,

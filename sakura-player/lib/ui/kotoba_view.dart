@@ -1,7 +1,10 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../models/subtitle_models.dart';
 import '../services/word_store.dart';
+import 'cinema_osc.dart';
 
+/// System-adaptive (Light & Dark) macOS/Windows native-feel Vocabulary & Flashcard workspace.
 class KotobaView extends StatefulWidget {
   final WordStore store;
   final VoidCallback onBackToPlayer;
@@ -17,7 +20,7 @@ class KotobaView extends StatefulWidget {
 }
 
 class _KotobaViewState extends State<KotobaView> {
-  int _mode = 0; // 0 = Kho từ vựng, 1 = Thẻ ghi nhớ
+  int _mode = 0; // 0 = Từ vựng, 1 = Thẻ ghi nhớ
   String _query = '';
   String _movieFilter = 'Tất cả';
   String _topicFilter = 'Tất cả';
@@ -43,6 +46,8 @@ class _KotobaViewState extends State<KotobaView> {
   }
 
   Future<void> _showAuthDialog() async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? const Color(0xFFF27CA4) : const Color(0xFFD94A7A);
     final emailCtrl = TextEditingController(text: widget.store.cloudEmail);
     final passCtrl = TextEditingController();
     var isRegister = false;
@@ -53,41 +58,29 @@ class _KotobaViewState extends State<KotobaView> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
-          backgroundColor: const Color(0xFF221A26),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: Color(0x66F9A8D4)),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           title: Text(
-            isRegister ? '🌸 Đăng ký Sakura Cloud' : '🌸 Đăng nhập Sakura Cloud',
-            style: const TextStyle(color: Color(0xFFFBCFE8), fontSize: 16, fontWeight: FontWeight.w700),
+            isRegister ? 'Đăng ký Sakura Cloud' : 'Đăng nhập Sakura Cloud',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           content: SizedBox(
-            width: 340,
+            width: 330,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
                   controller: emailCtrl,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'Email',
-                    labelStyle: TextStyle(color: Color(0xFFCBD5E1)),
-                  ),
+                  decoration: const InputDecoration(labelText: 'Email', isDense: true),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 TextField(
                   controller: passCtrl,
                   obscureText: true,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'Mật khẩu (tối thiểu 6 ký tự)',
-                    labelStyle: TextStyle(color: Color(0xFFCBD5E1)),
-                  ),
+                  decoration: const InputDecoration(labelText: 'Mật khẩu (tối thiểu 6 ký tự)', isDense: true),
                 ),
                 if (errMsg != null) ...[
                   const SizedBox(height: 10),
-                  Text(errMsg!, style: const TextStyle(color: Color(0xFFFDA4AF), fontSize: 12)),
+                  Text(errMsg!, style: const TextStyle(color: Color(0xFFEF4444), fontSize: 12)),
                 ],
                 const SizedBox(height: 10),
                 TextButton(
@@ -97,7 +90,7 @@ class _KotobaViewState extends State<KotobaView> {
                   }),
                   child: Text(
                     isRegister ? 'Đã có tài khoản? Đăng nhập' : 'Chưa có tài khoản? Đăng ký mới',
-                    style: const TextStyle(color: Color(0xFFF9A8D4), fontSize: 12.5),
+                    style: TextStyle(color: accent, fontSize: 12.5),
                   ),
                 ),
               ],
@@ -105,7 +98,7 @@ class _KotobaViewState extends State<KotobaView> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
-            ElevatedButton(
+            FilledButton(
               onPressed: busy
                   ? null
                   : () async {
@@ -128,7 +121,7 @@ class _KotobaViewState extends State<KotobaView> {
                         });
                       }
                     },
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE45290), foregroundColor: Colors.white),
+              style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white),
               child: Text(busy ? 'Đang xử lý...' : (isRegister ? 'Đăng ký' : 'Đăng nhập')),
             ),
           ],
@@ -139,46 +132,50 @@ class _KotobaViewState extends State<KotobaView> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? const Color(0xFF141416) : const Color(0xFFF5F5F7);
+    final surface = isDark ? const Color(0xFF1D1D21) : Colors.white;
+    final border = isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.08);
+    final ink = isDark ? const Color(0xFFF5F5F7) : const Color(0xFF1D1D1F);
+    final muted = isDark ? const Color(0xFF8E8E93) : const Color(0xFF6E6E73);
+    final accent = isDark ? const Color(0xFFF27CA4) : const Color(0xFFD94A7A);
+
     return ListenableBuilder(
       listenable: widget.store,
       builder: (context, _) {
         final list = _filtered;
         return Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFFFFF5F9), Color(0xFFFCE7F3), Color(0xFFFDF2F8)],
-            ),
-          ),
+          color: bg,
           child: Column(
             children: [
-              // Top bar
+              UnifiedTitleBar(
+                title: 'Kho từ vựng · Sakura Kotoba',
+                cinemaOverlay: false,
+                trailing: [
+                  TextButton.icon(
+                    onPressed: widget.onBackToPlayer,
+                    icon: Icon(CupertinoIcons.film, size: 15, color: ink),
+                    label: Text('Trình phát phim', style: TextStyle(color: ink, fontSize: 12.2, fontWeight: FontWeight.w500)),
+                  ),
+                ],
+              ),
+              // Clean macOS-style toolbar
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.72),
-                  border: const Border(bottom: BorderSide(color: Color(0x33E45290))),
+                  color: surface,
+                  border: Border(
+                    top: BorderSide(color: border),
+                    bottom: BorderSide(color: border),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    ElevatedButton.icon(
-                      onPressed: widget.onBackToPlayer,
-                      icon: const Icon(Icons.movie_rounded, size: 17),
-                      label: const Text('Quay lại xem phim'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF1E1622),
-                        foregroundColor: const Color(0xFFFBCFE8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    const Text(
-                      '🌸 Sakura Kotoba',
-                      style: TextStyle(color: Color(0xFF831843), fontSize: 18, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(width: 16),
                     SegmentedButton<int>(
+                      style: ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                        textStyle: WidgetStateProperty.all(const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                      ),
                       segments: [
                         ButtonSegment(value: 0, label: Text('Từ vựng (${widget.store.words.length})')),
                         const ButtonSegment(value: 1, label: Text('Thẻ ghi nhớ')),
@@ -191,35 +188,34 @@ class _KotobaViewState extends State<KotobaView> {
                     ),
                     const Spacer(),
                     if (widget.store.isLoggedIn) ...[
-                      Text(widget.store.cloudEmail, style: const TextStyle(color: Color(0xFF9D174D), fontSize: 12.5)),
-                      const SizedBox(width: 8),
+                      Icon(CupertinoIcons.cloud_upload, size: 15, color: muted),
+                      const SizedBox(width: 6),
+                      Text(widget.store.cloudEmail, style: TextStyle(color: muted, fontSize: 12)),
+                      const SizedBox(width: 6),
                       IconButton(
-                        tooltip: 'Đồng bộ Cloud',
+                        tooltip: 'Đồng bộ ngay',
                         onPressed: widget.store.syncNow,
                         icon: widget.store.syncing
-                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.sync_rounded, color: Color(0xFFBE185D)),
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                            : Icon(CupertinoIcons.refresh, size: 16, color: accent),
                       ),
                       TextButton(
                         onPressed: widget.store.logout,
-                        child: const Text('Đăng xuất', style: TextStyle(color: Color(0xFF9D174D), fontSize: 12)),
+                        child: Text('Đăng xuất', style: TextStyle(color: muted, fontSize: 12)),
                       ),
                     ] else
-                      ElevatedButton.icon(
+                      FilledButton.tonalIcon(
                         onPressed: _showAuthDialog,
-                        icon: const Icon(Icons.cloud_done_rounded, size: 16),
-                        label: const Text('Đăng nhập đồng bộ Cloud'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFE45290),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                        ),
+                        icon: Icon(CupertinoIcons.cloud, size: 15, color: accent),
+                        label: Text('Đồng bộ Cloud', style: TextStyle(color: accent, fontSize: 12.2, fontWeight: FontWeight.w600)),
                       ),
                   ],
                 ),
               ),
               Expanded(
-                child: _mode == 0 ? _buildWordList(list) : _buildFlashcards(list),
+                child: _mode == 0
+                    ? _buildWordList(list, surface: surface, border: border, ink: ink, muted: muted, accent: accent)
+                    : _buildFlashcards(list, surface: surface, border: border, ink: ink, muted: muted, accent: accent),
               ),
             ],
           ),
@@ -228,7 +224,14 @@ class _KotobaViewState extends State<KotobaView> {
     );
   }
 
-  Widget _buildWordList(List<SavedWord> list) {
+  Widget _buildWordList(
+    List<SavedWord> list, {
+    required Color surface,
+    required Color border,
+    required Color ink,
+    required Color muted,
+    required Color accent,
+  }) {
     final movies = ['Tất cả', ...widget.store.uniqueMovies];
     final topics = ['Tất cả', ...widget.store.uniqueTopics];
     if (!movies.contains(_movieFilter)) _movieFilter = 'Tất cả';
@@ -242,17 +245,26 @@ class _KotobaViewState extends State<KotobaView> {
             children: [
               Expanded(
                 flex: 2,
-                child: TextField(
-                  onChanged: (v) => setState(() => _query = v),
-                  decoration: InputDecoration(
-                    hintText: 'Tìm từ tiếng Nhật, cách đọc, nghĩa hoặc tên phim...',
-                    prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFFBE185D)),
-                    filled: true,
-                    fillColor: Colors.white.withValues(alpha: 0.85),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0x44E45290)),
+                child: SizedBox(
+                  height: 36,
+                  child: TextField(
+                    onChanged: (v) => setState(() => _query = v),
+                    style: TextStyle(color: ink, fontSize: 13),
+                    decoration: InputDecoration(
+                      hintText: 'Tìm từ tiếng Nhật, cách đọc, nghĩa hoặc phim…',
+                      hintStyle: TextStyle(color: muted, fontSize: 12.5),
+                      prefixIcon: Icon(CupertinoIcons.search, size: 16, color: muted),
+                      filled: true,
+                      fillColor: surface,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 12),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(9),
+                        borderSide: BorderSide(color: border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(9),
+                        borderSide: BorderSide(color: accent),
+                      ),
                     ),
                   ),
                 ),
@@ -260,18 +272,20 @@ class _KotobaViewState extends State<KotobaView> {
               const SizedBox(width: 10),
               DropdownButton<String>(
                 value: _movieFilter,
-                items: movies.map((m) => DropdownMenuItem(value: m, child: Text('🎬 $m', overflow: TextOverflow.ellipsis))).toList(),
+                style: TextStyle(color: ink, fontSize: 12.5),
+                items: movies.map((m) => DropdownMenuItem(value: m, child: Text(m, overflow: TextOverflow.ellipsis))).toList(),
                 onChanged: (v) => setState(() => _movieFilter = v ?? 'Tất cả'),
               ),
               const SizedBox(width: 10),
               DropdownButton<String>(
                 value: _topicFilter,
-                items: topics.map((t) => DropdownMenuItem(value: t, child: Text('🏷 $t', overflow: TextOverflow.ellipsis))).toList(),
+                style: TextStyle(color: ink, fontSize: 12.5),
+                items: topics.map((t) => DropdownMenuItem(value: t, child: Text(t, overflow: TextOverflow.ellipsis))).toList(),
                 onChanged: (v) => setState(() => _topicFilter = v ?? 'Tất cả'),
               ),
               const SizedBox(width: 8),
               FilterChip(
-                label: const Text('⭐ Quan trọng'),
+                label: const Text('Quan trọng', style: TextStyle(fontSize: 12)),
                 selected: _onlyStarred,
                 onSelected: (v) => setState(() => _onlyStarred = v),
               ),
@@ -280,17 +294,24 @@ class _KotobaViewState extends State<KotobaView> {
           const SizedBox(height: 16),
           Expanded(
             child: list.isEmpty
-                ? const Center(
-                    child: Text(
-                      'Chưa có từ vựng nào.\nKhi xem phim, rê chuột vào từ tiếng Nhật rồi bấm ＋ để lưu nhé!',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Color(0xFF9D174D), fontSize: 15, height: 1.6),
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(CupertinoIcons.book, size: 36, color: muted.withValues(alpha: 0.45)),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Chưa có từ vựng nào.\nKhi xem phim, rê chuột vào từ tiếng Nhật và bấm Lưu.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: muted, fontSize: 13.5, height: 1.5),
+                        ),
+                      ],
                     ),
                   )
                 : GridView.builder(
                     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 380,
-                      mainAxisExtent: 146,
+                      maxCrossAxisExtent: 370,
+                      mainAxisExtent: 138,
                       crossAxisSpacing: 12,
                       mainAxisSpacing: 12,
                     ),
@@ -300,12 +321,9 @@ class _KotobaViewState extends State<KotobaView> {
                       return Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.82),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0x40F472B6)),
-                          boxShadow: [
-                            BoxShadow(color: const Color(0x14E45290), blurRadius: 14, offset: const Offset(0, 6)),
-                          ],
+                          color: surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: border),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -314,41 +332,42 @@ class _KotobaViewState extends State<KotobaView> {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    '${w.word}  ${w.reading.isNotEmpty ? "(${w.reading})" : ""}',
+                                    w.reading.isNotEmpty ? '${w.word}  (${w.reading})' : w.word,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Color(0xFF831843), fontSize: 17, fontWeight: FontWeight.w800),
+                                    style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w700),
                                   ),
                                 ),
                                 IconButton(
                                   onPressed: () => widget.store.speakJapanese(w.word),
-                                  icon: const Icon(Icons.volume_up_rounded, color: Color(0xFFE45290), size: 19),
+                                  icon: Icon(CupertinoIcons.volume_up, color: accent, size: 17),
                                   padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
                                 ),
                                 IconButton(
                                   onPressed: () => widget.store.toggleStar(w.word),
                                   icon: Icon(
-                                    w.starred ? Icons.star_rounded : Icons.star_border_rounded,
-                                    color: w.starred ? const Color(0xFFF59E0B) : const Color(0xFF94A3B8),
-                                    size: 19,
+                                    w.starred ? CupertinoIcons.star_fill : CupertinoIcons.star,
+                                    color: w.starred ? const Color(0xFFF59E0B) : muted,
+                                    size: 16,
                                   ),
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                                ),
-                                IconButton(
-                                  onPressed: () => widget.store.deleteWord(w.word),
-                                  icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFF94A3B8), size: 18),
                                   padding: EdgeInsets.zero,
                                   constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
                                 ),
+                                IconButton(
+                                  onPressed: () => widget.store.deleteWord(w.word),
+                                  icon: Icon(CupertinoIcons.trash, color: muted, size: 15),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                                ),
                               ],
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               w.meaning,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Color(0xFF334155), fontSize: 13.5, height: 1.35),
+                              style: TextStyle(color: ink.withValues(alpha: 0.78), fontSize: 13, height: 1.35),
                             ),
                             const Spacer(),
                             Row(
@@ -356,14 +375,14 @@ class _KotobaViewState extends State<KotobaView> {
                                 if (w.sourceTitle.isNotEmpty)
                                   Flexible(
                                     child: Text(
-                                      '🎬 ${w.sourceTitle}',
+                                      w.sourceTitle,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(color: Color(0xFF9D174D), fontSize: 11),
+                                      style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w500),
                                     ),
                                   ),
                                 const Spacer(),
-                                Text(w.topic, style: const TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                                Text(w.topic, style: TextStyle(color: muted, fontSize: 11)),
                               ],
                             ),
                           ],
@@ -377,11 +396,16 @@ class _KotobaViewState extends State<KotobaView> {
     );
   }
 
-  Widget _buildFlashcards(List<SavedWord> list) {
+  Widget _buildFlashcards(
+    List<SavedWord> list, {
+    required Color surface,
+    required Color border,
+    required Color ink,
+    required Color muted,
+    required Color accent,
+  }) {
     if (list.isEmpty) {
-      return const Center(
-        child: Text('Chưa có thẻ nào để ôn tập.', style: TextStyle(color: Color(0xFF9D174D), fontSize: 16)),
-      );
+      return Center(child: Text('Chưa có thẻ nào để ôn tập.', style: TextStyle(color: muted, fontSize: 15)));
     }
     final safeIdx = _cardIdx % list.length;
     final cur = list[safeIdx];
@@ -398,109 +422,79 @@ class _KotobaViewState extends State<KotobaView> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            'Thẻ ${safeIdx + 1} / ${list.length}',
-            style: const TextStyle(color: Color(0xFF9D174D), fontSize: 13, fontWeight: FontWeight.w600),
-          ),
+          Text('${safeIdx + 1} / ${list.length}', style: TextStyle(color: muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
           const SizedBox(height: 14),
           Dismissible(
             key: ValueKey('${cur.word}_$safeIdx'),
             onDismissed: (dir) => answer(dir == DismissDirection.startToEnd ? 4 : 1),
             background: Container(
-              width: 480,
-              height: 290,
+              width: 470,
+              height: 280,
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.only(left: 28),
-              decoration: BoxDecoration(color: const Color(0x3310B981), borderRadius: BorderRadius.circular(24)),
-              child: const Text('✓ Đã thuộc', style: TextStyle(color: Color(0xFF047857), fontSize: 20, fontWeight: FontWeight.w800)),
+              decoration: BoxDecoration(color: const Color(0x2210B981), borderRadius: BorderRadius.circular(18)),
+              child: const Text('Đã thuộc', style: TextStyle(color: Color(0xFF10B981), fontSize: 18, fontWeight: FontWeight.w700)),
             ),
             secondaryBackground: Container(
-              width: 480,
-              height: 290,
+              width: 470,
+              height: 280,
               alignment: Alignment.centerRight,
               padding: const EdgeInsets.only(right: 28),
-              decoration: BoxDecoration(color: const Color(0x33EF4444), borderRadius: BorderRadius.circular(24)),
-              child: const Text('✗ Chưa thuộc', style: TextStyle(color: Color(0xFFB91C1C), fontSize: 20, fontWeight: FontWeight.w800)),
+              decoration: BoxDecoration(color: const Color(0x22EF4444), borderRadius: BorderRadius.circular(18)),
+              child: const Text('Chưa thuộc', style: TextStyle(color: Color(0xFFEF4444), fontSize: 18, fontWeight: FontWeight.w700)),
             ),
             child: GestureDetector(
               onTap: () => setState(() => _flipped = !_flipped),
               child: Container(
-                width: 480,
-                height: 290,
+                width: 470,
+                height: 280,
                 padding: const EdgeInsets.all(28),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.90),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0x66F472B6), width: 1.5),
+                  color: surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: border),
                   boxShadow: [
-                    BoxShadow(color: const Color(0x24E45290), blurRadius: 28, offset: const Offset(0, 12)),
+                    BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 24, offset: const Offset(0, 10)),
                   ],
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      cur.word,
-                      style: const TextStyle(color: Color(0xFF831843), fontSize: 40, fontWeight: FontWeight.w800),
-                    ),
+                    Text(cur.word, style: TextStyle(color: ink, fontSize: 38, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 8),
                     IconButton(
                       onPressed: () => widget.store.speakJapanese(cur.word),
-                      icon: const Icon(Icons.volume_up_rounded, color: Color(0xFFE45290), size: 28),
+                      icon: Icon(CupertinoIcons.volume_up, color: accent, size: 24),
                     ),
                     if (_flipped) ...[
-                      if (cur.reading.isNotEmpty)
-                        Text(cur.reading, style: const TextStyle(color: Color(0xFFBE185D), fontSize: 18)),
-                      const SizedBox(height: 10),
-                      Text(
-                        cur.meaning,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Color(0xFF1E293B), fontSize: 17, height: 1.4),
-                      ),
-                      if (cur.contextSentence.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          cur.contextSentence,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Color(0xFF64748B), fontSize: 12.5),
-                        ),
-                      ],
+                      if (cur.reading.isNotEmpty) Text(cur.reading, style: TextStyle(color: accent, fontSize: 16)),
+                      const SizedBox(height: 8),
+                      Text(cur.meaning, textAlign: TextAlign.center, style: TextStyle(color: ink, fontSize: 16, height: 1.4)),
                     ] else
-                      const Padding(
-                        padding: EdgeInsets.only(top: 14),
-                        child: Text('Nhấn vào thẻ để xem nghĩa (hoặc vuốt trái/phải)', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13)),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text('Nhấn vào thẻ để xem nghĩa (hoặc vuốt trái / phải)', style: TextStyle(color: muted, fontSize: 12.5)),
                       ),
                   ],
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ElevatedButton.icon(
+              OutlinedButton.icon(
                 onPressed: () => answer(1),
-                icon: const Icon(Icons.close_rounded),
-                label: const Text('Chưa thuộc'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFEE2E2),
-                  foregroundColor: const Color(0xFFB91C1C),
-                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
-                ),
+                icon: const Icon(CupertinoIcons.xmark, size: 15, color: Color(0xFFEF4444)),
+                label: const Text('Chưa thuộc', style: TextStyle(color: Color(0xFFEF4444))),
               ),
-              const SizedBox(width: 16),
-              ElevatedButton.icon(
+              const SizedBox(width: 14),
+              FilledButton.icon(
                 onPressed: () => answer(4),
-                icon: const Icon(Icons.check_rounded),
+                icon: const Icon(CupertinoIcons.checkmark, size: 15),
                 label: const Text('Đã thuộc'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFD1FAE5),
-                  foregroundColor: const Color(0xFF047857),
-                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
-                ),
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF10B981), foregroundColor: Colors.white),
               ),
             ],
           ),

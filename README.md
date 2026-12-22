@@ -1,4 +1,4 @@
-# 🌸 Sakura Kotoba & Sakura Player — Hệ sinh thái Học Tiếng Nhật Qua Phim & Web (v5.0)
+# 🌸 Sakura Kotoba & Sakura Player — Hệ sinh thái Học Tiếng Nhật Qua Phim & Web (v5.1)
 
 **Sakura Kotoba** là bộ công cụ học tiếng Nhật liền mạch đa nền tảng gồm:
 - **🎬 Sakura Player (Windows `.exe` & macOS `.app`)**: Trình phát phim độc lập dùng **lõi `libmpv` (cùng lõi với IINA)** tích hợp sẵn **Sakura Subtitle Studio** + **Kho từ vựng & Flashcard** trong cùng 1 ứng dụng duy nhất!
@@ -9,12 +9,18 @@
 
 ## ✨ Tính năng nổi bật
 
-### 🎬 0. Sakura Player — Trình phát phim độc lập như IINA (Windows & macOS)
+### 🎬 0. Sakura Player v5.1 — Trình phát phim chuẩn IINA & QuickTime (Windows & macOS)
+- **Giao diện chuẩn macOS / IINA & QuickTime Player**:
+  - **Thanh điều khiển nổi kính mờ (Floating OSC)** kiểu QuickTime/IINA đặt giữa đáy màn hình, tự ẩn mượt mà khi không rê chuột.
+  - **Không còn thanh tiêu đề trắng thừa** (transparent full-size content titlebar trên macOS, hidden titlebar trên Windows) & **tự động đổi Sáng/Tối theo hệ thống (`ThemeMode.system`)**.
+  - **Bảng Inspector trượt phải kiểu IINA** gọn gàng với icon đơn sắc chuẩn Apple (không còn giao diện "AI" rườm rà) cùng **biểu tượng ứng dụng mới** thiết kế tối giản theo chuẩn macOS Squircle.
+- **Tối ưu hiệu năng 60fps mượt mà (Zero-Lag)**:
+  - Bật giải mã phần cứng GPU **`hwdec=auto-safe`** (VideoToolbox trên macOS / D3D11VA trên Windows), bộ đệm `128 MiB`, cô lập `RepaintBoundary` và gỡ hoàn toàn lớp `BackdropFilter` khi HUD ẩn để không gây giật lag khi xem phim 1080p/4K.
 - **Phát mọi định dạng phim (lõi `libmpv` nhúng sẵn)**: `.mkv`, `.mp4`, `.avi`, `.mov`, HEVC 10-bit, đa track âm thanh & phụ đề nhúng — kéo thả file vào cửa sổ để xem ngay, không cần cài IINA hay VLC.
 - **Phụ đề song ngữ Nhật – Việt tương tác**:
   - Tự động nạp cặp `.ja.sakura.srt` & `.vi.sakura.srt` cạnh phim, đọc phụ đề nhúng trong `.mkv`, hoặc chạy **AI Nghe & Dịch chuẩn cả phim**.
-  - Rê chuột hoặc bấm vào bất kỳ chữ Nhật nào để tự tạm dừng phim, tra nghĩa tiếng Việt (tự quy đổi về thể từ điển), nghe phát âm `🔊` và bấm **`＋ Lưu`** lên Cloud.
-  - Bảng **`🌸 Phụ đề`** 2 tab (**`🎛 Điều khiển`** & **`🎨 Giao diện`**): chỉnh độ mờ chữ/nền, 7 font chữ, màu chữ/Furigana, viền chữ (`0–4px`), đổ bóng, 4 kiểu khung (*Không / Nền tối / Kính mờ / Viên thuốc*), viền khung ngoài, 4 mẫu nhanh 1 chạm và kéo thả tự do từng phụ đề (kể cả vào viền đen).
+  - Rê chuột hoặc bấm vào bất kỳ chữ Nhật nào để tự tạm dừng phim, tra nghĩa tiếng Việt (tự quy đổi về thể từ điển), nghe phát âm và bấm **`＋ Lưu`** lên Cloud.
+  - Bảng Inspector 2 tab (**`Phụ đề`** & **`Giao diện`**): chỉnh độ mờ chữ/nền, 7 font chữ, màu chữ/Furigana, viền chữ (`0–4px`), đổ bóng, 4 kiểu khung (*Không / Nền tối / Kính mờ / Viên thuốc*), viền khung ngoài, 4 mẫu nhanh 1 chạm và kéo thả tự do từng phụ đề (kể cả vào viền đen).
 - **Tích hợp sẵn Kho từ vựng & Thẻ ghi nhớ Flashcard** ngay trong cùng ứng dụng, đồng bộ tài khoản Cloud chung với Web, Chrome Extension và Android.
 
 ### 🎬 1. Sakura Subtitle Studio cho IINA (macOS)
@@ -77,6 +83,7 @@ chmod +x install-iina-plugin.sh && ./install-iina-plugin.sh
 
 ```text
 sakura-kotoba/
+├── sakura-player/        # Sakura Player v5.1 (Flutter + libmpv cho Windows x64 & macOS)
 ├── iina-plugin/          # Sakura Subtitle Studio v4.2 (Info.json, index.js, overlay.html)
 ├── ai_sub_worker.py      # Tách âm thanh, nối mép chunk & cửa sổ phụ đề trượt <20KB
 ├── full_movie_sub.py     # Tiến trình chạy ngầm nghe & dịch toàn bộ phim
