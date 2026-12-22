@@ -38,3 +38,11 @@ android-app/build/
 android-app/app/build/
 android-app/local.properties
 android-app/.idea/
+
+# Flutter Desktop Sakura Player build artifacts
+sakura-player/build/
+sakura-player/.dart_tool/
+sakura-player/.flutter-plugins*
+sakura-player/macos/Pods/
+sakura-player/macos/Flutter/ephemeral/
+sakura-player/windows/flutter/ephemeral/

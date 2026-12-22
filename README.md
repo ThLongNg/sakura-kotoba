@@ -1,10 +1,21 @@
-# 🌸 Sakura Kotoba — Hệ sinh thái Học Tiếng Nhật Qua Phim & Web (v4.2)
+# 🌸 Sakura Kotoba & Sakura Player — Hệ sinh thái Học Tiếng Nhật Qua Phim & Web (v5.0)
 
-**Sakura Kotoba** là bộ công cụ học tiếng Nhật liền mạch gồm: **Plugin IINA (Sakura Subtitle Studio v4.2)**, **Ứng dụng macOS Liquid Glass**, **Chrome Extension**, **Android App**, và **Cloudflare Workers + D1 + Workers AI**.
+**Sakura Kotoba** là bộ công cụ học tiếng Nhật liền mạch đa nền tảng gồm:
+- **🎬 Sakura Player (Windows `.exe` & macOS `.app`)**: Trình phát phim độc lập dùng **lõi `libmpv` (cùng lõi với IINA)** tích hợp sẵn **Sakura Subtitle Studio** + **Kho từ vựng & Flashcard** trong cùng 1 ứng dụng duy nhất!
+- **Plugin IINA (Sakura Subtitle Studio v4.2)** cho người dùng IINA trên macOS.
+- **Chrome Extension**, **Android App**, và **Cloudflare Workers + D1 + Workers AI**.
 
 ---
 
 ## ✨ Tính năng nổi bật
+
+### 🎬 0. Sakura Player — Trình phát phim độc lập như IINA (Windows & macOS)
+- **Phát mọi định dạng phim (lõi `libmpv` nhúng sẵn)**: `.mkv`, `.mp4`, `.avi`, `.mov`, HEVC 10-bit, đa track âm thanh & phụ đề nhúng — kéo thả file vào cửa sổ để xem ngay, không cần cài IINA hay VLC.
+- **Phụ đề song ngữ Nhật – Việt tương tác**:
+  - Tự động nạp cặp `.ja.sakura.srt` & `.vi.sakura.srt` cạnh phim, đọc phụ đề nhúng trong `.mkv`, hoặc chạy **AI Nghe & Dịch chuẩn cả phim**.
+  - Rê chuột hoặc bấm vào bất kỳ chữ Nhật nào để tự tạm dừng phim, tra nghĩa tiếng Việt (tự quy đổi về thể từ điển), nghe phát âm `🔊` và bấm **`＋ Lưu`** lên Cloud.
+  - Bảng **`🌸 Phụ đề`** 2 tab (**`🎛 Điều khiển`** & **`🎨 Giao diện`**): chỉnh độ mờ chữ/nền, 7 font chữ, màu chữ/Furigana, viền chữ (`0–4px`), đổ bóng, 4 kiểu khung (*Không / Nền tối / Kính mờ / Viên thuốc*), viền khung ngoài, 4 mẫu nhanh 1 chạm và kéo thả tự do từng phụ đề (kể cả vào viền đen).
+- **Tích hợp sẵn Kho từ vựng & Thẻ ghi nhớ Flashcard** ngay trong cùng ứng dụng, đồng bộ tài khoản Cloud chung với Web, Chrome Extension và Android.
 
 ### 🎬 1. Sakura Subtitle Studio cho IINA (macOS)
 - **Tự tạo phụ đề Nhật & dịch Việt chuẩn cả bộ phim**:
@@ -36,6 +47,8 @@ Tải bản đóng gói sẵn tại mục **[Releases](../../releases/latest)**:
 
 | Gói tải về | Nền tảng | Cách cài đặt |
 |---|---|---|
+| `Sakura-Player-Windows-x64.zip` | **Windows 10/11 (x64)** | Giải nén và chạy trực tiếp **`sakura_player.exe`** (đã tích hợp sẵn `libmpv-2.dll`, không cần cài IINA) |
+| `Sakura-Player-macOS.zip` | **macOS (Apple Silicon & Intel)** | Giải nén và kéo **`Sakura Player.app`** vào `/Applications` |
 | `Sakura-IINA-Plugin-v4.2.0.iinaplgz` | **IINA (macOS)** | Mở IINA → `Settings` → `Plugins` → `Install from local package…` chọn file này *(hoặc dùng bản `.zip` bấm đúp `Install-Sakura-IINA.command`)* |
 | `Sakura-IINA-Plugin-v4.2.0.zip` | **IINA (macOS)** | Giải nén rồi bấm đúp **`Install-Sakura-IINA.command`**, sau đó `Cmd + Q` mở lại IINA |
 | `Sakura-Kotoba-macOS-v4.2.0.zip` | **macOS App** | Giải nén và kéo `Sakura Kotoba.app` vào thư mục `/Applications` |
