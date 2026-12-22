@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../models/subtitle_models.dart';
 
@@ -143,16 +142,6 @@ class StyledSubFrame extends StatelessWidget {
       child: child,
     );
 
-    if (style.boxStyle == 'glass' || style.boxStyle == 'pill') {
-      final sigma = style.boxStyle == 'glass' ? 16.0 : 9.0;
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-          child: box,
-        ),
-      );
-    }
     return box;
   }
 }
@@ -480,25 +469,21 @@ class DictionaryPopupCard extends StatelessWidget {
       child: MouseRegion(
         onEnter: (_) => onMouseEnter(),
         onExit: (_) => onMouseExit(),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(15, 12, 13, 13),
-              decoration: BoxDecoration(
-                color: const Color(0xEC18181B),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.14), width: 0.9),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.58),
-                    blurRadius: 26,
-                    offset: const Offset(0, 12),
-                  ),
-                ],
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(15, 12, 13, 13),
+          decoration: BoxDecoration(
+            color: const Color(0xF518181B),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.16), width: 0.9),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.58),
+                blurRadius: 26,
+                offset: const Offset(0, 12),
               ),
-              child: Column(
+            ],
+          ),
+          child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -583,8 +568,6 @@ class DictionaryPopupCard extends StatelessWidget {
                 ],
               ),
             ),
-          ),
-        ),
       ),
     );
   }

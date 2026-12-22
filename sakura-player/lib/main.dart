@@ -16,9 +16,12 @@ Future<void> main(List<String> args) async {
       minimumSize: const Size(820, 500),
       center: true,
       title: 'Sakura Player',
-      titleBarStyle: TitleBarStyle.hidden,
-      windowButtonVisibility: Platform.isMacOS,
-      backgroundColor: Colors.transparent,
+      // On macOS, MainFlutterWindow.swift configures the transparent full-bleed titlebar natively
+      // while keeping NSWindow.isOpaque = true (window_manager's setTitleBarStyle forces isOpaque=false,
+      // which breaks Impeller Metal + libmpv CVPixelBuffer rendering!). Only hide titlebar via
+      // window_manager on Windows/Linux.
+      titleBarStyle: Platform.isMacOS ? null : TitleBarStyle.hidden,
+      windowButtonVisibility: Platform.isMacOS ? null : false,
     );
     windowManager.waitUntilReadyToShow(opts, () async {
       await windowManager.show();

@@ -36,7 +36,7 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerScreenState extends State<PlayerScreen> {
+class _PlayerScreenState extends State<PlayerScreen> with WindowListener {
   static const _kPrefsKey = 'sakura_player_prefs_v5';
   static const _kRecentKey = 'sakura_player_recent_v5';
 
@@ -62,6 +62,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _inspectorOpen = false;
   bool _isFullscreen = false;
   bool _draggingFile = false;
+  bool _closing = false;
   double _volBeforeMute = 100.0;
   Timer? _hideHudTimer;
   DateTime _lastPosUiPush = DateTime.fromMillisecondsSinceEpoch(0);
@@ -110,13 +111,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
     _videoController = VideoController(
       _player,
-      configuration: const VideoControllerConfiguration(
+      configuration: VideoControllerConfiguration(
         enableHardwareAcceleration: true,
+        // macOS libmpv OpenGL FBO requires 'auto-copy' (VideoToolbox GPU decode + safe copy
+        // to CVPixelBuffer) to avoid black frames on Apple Silicon / HEVC 10-bit!
+        hwdec: Platform.isMacOS ? 'auto-copy' : 'auto-safe',
       ),
     );
     _configureMpvPerformance();
     _bindPlayerStreams();
     _loadSavedPrefs();
+    windowManager.addListener(this);
+    windowManager.setPreventClose(true);
 
     if (widget.initialFilePath != null && widget.initialFilePath!.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _openMovie(widget.initialFilePath!));
@@ -126,9 +132,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _configureMpvPerformance() async {
     try {
       final mpv = _player.platform as dynamic;
-      // Hardware GPU decoding: VideoToolbox on macOS, D3D11VA on Windows!
-      await mpv.setProperty('hwdec', 'auto-safe');
-      await mpv.setProperty('vd-lavc-threads', '0');
+      // Do NOT override hwdec or vo here — VideoControllerConfiguration sets them safely
+      // before mpv_render_context_create! Only tune demuxer cache & disable built-in mpv subs.
       await mpv.setProperty('cache', 'yes');
       await mpv.setProperty('demuxer-max-bytes', '128MiB');
       await mpv.setProperty('demuxer-readahead-secs', '20');
@@ -245,7 +250,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       await windowManager.setTitle(p.basenameWithoutExtension(filePath));
     } catch (_) {}
 
-    await _configureMpvPerformance();
+    // Ensure NativeVideoController & TextureHW are fully initialized before opening media!
+    try {
+      await _videoController.platform.future.timeout(const Duration(seconds: 5));
+    } catch (_) {}
     await _player.open(Media(filePath), play: true);
 
     // Auto-discover companion .ja.sakura.srt / .vi.sakura.srt / .srt files next to movie
@@ -563,7 +571,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   @override
+  Future<void> onWindowClose() async {
+    if (_closing) return;
+    _closing = true;
+    try {
+      _hideHudTimer?.cancel();
+      _popupCloseTimer?.cancel();
+      _aiEngine.stop();
+      for (final s in _subs) {
+        await s.cancel();
+      }
+      _subs.clear();
+      await _player.stop();
+      await _player.dispose();
+    } catch (_) {}
+    try {
+      await windowManager.setPreventClose(false);
+      await windowManager.destroy();
+    } catch (_) {}
+  }
+
+  @override
   void dispose() {
+    windowManager.removeListener(this);
     _hideHudTimer?.cancel();
     _popupCloseTimer?.cancel();
     for (final s in _subs) {
@@ -579,38 +609,45 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _viTextVN.dispose();
     _aiEngine.dispose();
     _focusNode.dispose();
-    _player.dispose();
+    if (!_closing) {
+      _player.dispose();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_showKotoba) {
-      return Scaffold(
-        body: KotobaView(
-          store: widget.wordStore,
-          onBackToPlayer: () => setState(() => _showKotoba = false),
-        ),
-      );
-    }
-
     final hasMovie = _moviePath != null;
 
     return Scaffold(
-      backgroundColor: hasMovie ? Colors.black : Theme.of(context).scaffoldBackgroundColor,
-      body: DropTarget(
-        onDragEntered: (_) => setState(() => _draggingFile = true),
-        onDragExited: (_) => setState(() => _draggingFile = false),
-        onDragDone: (detail) {
-          setState(() => _draggingFile = false);
-          if (detail.files.isNotEmpty) _openMovie(detail.files.first.path);
-        },
-        child: Focus(
-          focusNode: _focusNode,
-          autofocus: true,
-          onKeyEvent: _handleKeyEvent,
-          child: hasMovie ? _buildCinemaStage() : _buildWelcomeWindow(context),
-        ),
+      backgroundColor: (_showKotoba || !hasMovie) ? Theme.of(context).scaffoldBackgroundColor : Colors.black,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Keep cinema stage & Video texture alive even when browsing Kotoba!
+          Offstage(
+            offstage: _showKotoba,
+            child: DropTarget(
+              onDragEntered: (_) => setState(() => _draggingFile = true),
+              onDragExited: (_) => setState(() => _draggingFile = false),
+              onDragDone: (detail) {
+                setState(() => _draggingFile = false);
+                if (detail.files.isNotEmpty) _openMovie(detail.files.first.path);
+              },
+              child: Focus(
+                focusNode: _focusNode,
+                autofocus: !_showKotoba,
+                onKeyEvent: _handleKeyEvent,
+                child: hasMovie ? _buildCinemaStage() : _buildWelcomeWindow(context),
+              ),
+            ),
+          ),
+          if (_showKotoba)
+            KotobaView(
+              store: widget.wordStore,
+              onBackToPlayer: () => setState(() => _showKotoba = false),
+            ),
+        ],
       ),
     );
   }
@@ -625,26 +662,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
           final vp = Size(constraints.maxWidth, constraints.maxHeight);
           return Stack(
             children: [
-              // 1. Hardware-Accelerated libmpv GPU Video Layer (NEVER rebuilds on playback ticks!)
+              // 1. Hardware-Accelerated libmpv GPU Video Layer (unwrapped from RepaintBoundary so TextureLayer always composites!)
               Positioned.fill(
-                child: RepaintBoundary(
-                  child: GestureDetector(
-                    onTap: () {
-                      if (_activeSurface != null) {
-                        _closePopup();
-                      } else if (_inspectorOpen) {
-                        setState(() => _inspectorOpen = false);
-                      } else {
-                        _player.playOrPause();
-                        _revealHud();
-                      }
-                    },
-                    onDoubleTap: _toggleFullscreen,
-                    child: Video(
-                      controller: _videoController,
-                      controls: NoVideoControls,
-                      fill: Colors.black,
-                    ),
+                child: GestureDetector(
+                  onTap: () {
+                    if (_activeSurface != null) {
+                      _closePopup();
+                    } else if (_inspectorOpen) {
+                      setState(() => _inspectorOpen = false);
+                    } else {
+                      _player.playOrPause();
+                      _revealHud();
+                    }
+                  },
+                  onDoubleTap: _toggleFullscreen,
+                  child: Video(
+                    controller: _videoController,
+                    controls: NoVideoControls,
+                    fill: Colors.black,
                   ),
                 ),
               ),

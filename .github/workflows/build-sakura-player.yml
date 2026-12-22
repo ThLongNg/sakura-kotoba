@@ -79,15 +79,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" \
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" \
               artifacts/Sakura-Player-Windows-x64/Sakura-Player-Windows-x64.zip \
               artifacts/Sakura-Player-macOS/Sakura-Player-macOS.zip \
               --clobber
           else
-            gh release create "$TAG" \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
               artifacts/Sakura-Player-Windows-x64/Sakura-Player-Windows-x64.zip \
               artifacts/Sakura-Player-macOS/Sakura-Player-macOS.zip \
-              --title "🌸 Sakura Player $TAG (Windows + macOS)" \
-              --notes "Trình phát phim độc lập đa nền tảng (lõi libmpv như IINA) tích hợp sẵn Sakura Subtitle Studio & Kho từ vựng tiếng Nhật cho **Windows x64** và **macOS**."
+              --title "Sakura Player $TAG (Windows + macOS)" \
+              --notes "Trình phát phim độc lập chuẩn IINA/QuickTime (lõi libmpv + GPU hwdec) tích hợp sẵn Sakura Subtitle Studio & Kho từ vựng tiếng Nhật cho **Windows x64** và **macOS**."
           fi

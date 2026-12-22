@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -90,25 +89,21 @@ class _QuickTimeFloatingOscState extends State<QuickTimeFloatingOsc> {
       onHover: (_) => widget.onHoverPing(),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 590),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 9),
-              decoration: BoxDecoration(
-                color: const Color(0xBA1C1C1E),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.14), width: 0.8),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.48),
-                    blurRadius: 28,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 9),
+          decoration: BoxDecoration(
+            color: const Color(0xEB1C1C1F),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.16), width: 0.8),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.52),
+                blurRadius: 28,
+                offset: const Offset(0, 10),
               ),
-              child: Column(
+            ],
+          ),
+          child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // TOP ROW: Volume (Left) | Transport (Center) | Inspector & Screen (Right)
@@ -375,8 +370,6 @@ class _QuickTimeFloatingOscState extends State<QuickTimeFloatingOsc> {
                 ],
               ),
             ),
-          ),
-        ),
       ),
     );
   }
